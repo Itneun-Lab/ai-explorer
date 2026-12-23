@@ -1,0 +1,11 @@
+<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">
+<defs>
+<linearGradient id="dg3" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#4a5a40"></stop>
+<stop offset="1" stop-color="#2c2a26"></stop>
+</linearGradient>
+</defs>
+<path d="M 80 280 L 80 240 Q 80 200 120 200 L 360 200 L 410 260 L 904 260 Q 944 260 944 300 L 944 824 Q 944 864 904 864 L 120 864 Q 80 864 80 824 Z" fill="url(#dg3)"></path>
+<path d="M 80 280 L 80 240 Q 80 200 120 200 L 360 200 L 410 260 L 904 260 Q 944 260 944 300 L 944 348 L 80 348 Z" fill="rgba(255,255,255,0.10)"></path>
+<text x="512" y="640" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="280" font-weight="700" fill="#c9d4b6" letter-spacing="-10">CLI</text>
+</svg>

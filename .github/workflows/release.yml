@@ -1,0 +1,187 @@
+# Windows 설치 파일을 빌드하고 설치·실행·제거까지 확인한다.
+# 개발 저장소에서는 빌드와 확인만 하고, Release는 공개 저장소의 v* 태그에서만 만든다.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      AIE_NO_CLI_AUTOUPDATE: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      # package.json이 버전의 원본이다. 태그로 실행했으면 태그가 같아야 한다.
+      - name: Check version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') { throw "Invalid version: $version" }
+          if ($env:GITHUB_REF -like 'refs/tags/*' -and $env:GITHUB_REF -cne "refs/tags/v$version") {
+            throw "Tag $env:GITHUB_REF does not match package.json version $version"
+          }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      # node-pty는 electron-builder 단계에서 다시 컴파일하며 Spectre 완화 라이브러리가 있어야 한다.
+      - name: Check C++ build tools
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 Microsoft.VisualStudio.Component.VC.Runtimes.x86.x64.Spectre -property installationPath
+          if (-not $vs) { throw 'MSVC with x64 Spectre-mitigated libraries not found on this runner' }
+          Write-Host $vs
+
+      # setup.iss의 RedirectionGuard 지시어는 Inno Setup 6.7부터 있다.
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $dir = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          $key = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1'
+          function Get-InnoVersion {
+            $v = (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue).DisplayVersion
+            if ($v -and (Test-Path "$dir\ISCC.exe")) { [version]$v } else { [version]'0.0' }
+          }
+          if ((Get-InnoVersion) -lt [version]'6.7') {
+            $setup = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+            Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $setup
+            $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hash -ne 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c') { throw "Inno Setup hash mismatch: $hash" }
+            $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/ALLUSERS' -Wait -PassThru
+            if ($p.ExitCode) { throw "Inno Setup install failed: $($p.ExitCode)" }
+          }
+          $version = Get-InnoVersion
+          if ($version -lt [version]'6.7') { throw "Inno Setup 6.7 or newer required, found $version" }
+          Write-Host "Inno Setup $version"
+          # build.ps1은 PATH의 iscc.exe를 먼저 쓴다.
+          $dir >> $env:GITHUB_PATH
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Check third-party notices
+        run: node scripts/build-notices.mjs --check
+
+      # 타입 검사와 시험 전부(npm run check)를 통과해야 설치 파일이 만들어진다.
+      # 러너의 TEMP는 짧은 이름(RUNNER~1)이라 경로를 비교하는 시험이 틀어진다.
+      - name: Build installer
+        shell: pwsh
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: ./installer/build.ps1 -Version $env:VERSION
+
+      - name: Install, launch and uninstall
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Resolve-Path "dist/AIExplorer-Setup-$env:VERSION-x64.exe").Path
+          $recorded = ((Get-Content "$setup.sha256" -Raw).Trim() -split '\s+')[0]
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant() -cne $recorded) { throw '.sha256 does not match the installer' }
+          $log = Join-Path $env:RUNNER_TEMP 'setup.log'
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"" -Wait -PassThru
+          if ($p.ExitCode) { throw "Setup exit $($p.ExitCode)" }
+
+          # setup.iss의 AppId("{{...}}")에서 Inno가 만드는 키 이름은 닫는 괄호가 두 개다.
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8A1E4F60-5C9A-4F0E-9E0A-3F6B1A2D9B71}}_is1'
+          $dir = (Get-ItemProperty -LiteralPath $key).InstallLocation.TrimEnd('\')
+          $exe = Join-Path $dir 'AI Explorer.exe'
+          foreach ($need in 'AI Explorer.exe', 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.txt', 'LICENSE.electron.txt', 'LICENSES.chromium.html', 'resources\update\install-update.ps1') {
+            if (-not (Test-Path (Join-Path $dir $need))) { throw "installed app is missing $need" }
+          }
+
+          $app = Start-Process $exe -PassThru
+          try {
+            $db = Join-Path $env:APPDATA 'ai-explorer\session.db'
+            $deadline = (Get-Date).AddSeconds(90)
+            do {
+              Start-Sleep 2
+              $app.Refresh()
+              if ($app.HasExited) { throw "app exited with $($app.ExitCode)" }
+              $ready = $app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -eq 'AI Explorer' -and (Test-Path $db)
+            } until ($ready -or (Get-Date) -gt $deadline)
+            if (-not $ready) { throw "window or daemon did not come up (title: '$($app.MainWindowTitle)')" }
+            Start-Sleep 10
+            $app.Refresh()
+            if ($app.HasExited) { throw "app exited with $($app.ExitCode)" }
+            Write-Host "window: $($app.MainWindowTitle)"
+          } finally {
+            if (-not $app.HasExited) {
+              Start-Process $exe -ArgumentList '--quit'
+              if (-not $app.WaitForExit(30000)) { Write-Warning '--quit did not stop the app' }
+            }
+            Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$dir\", [StringComparison]::OrdinalIgnoreCase) } |
+              ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+          }
+
+          Start-Process (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          # 제거 프로그램은 임시 복사본을 띄우고 먼저 끝날 수 있다.
+          $deadline = (Get-Date).AddSeconds(90)
+          while (((Test-Path -LiteralPath $key) -or (Test-Path $exe)) -and (Get-Date) -lt $deadline) { Start-Sleep 2 }
+          if ((Test-Path -LiteralPath $key) -or (Test-Path $exe)) { throw 'Uninstall failed' }
+
+      - name: Show logs
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-Content (Join-Path $env:RUNNER_TEMP 'setup.log') -Tail 60 -ErrorAction SilentlyContinue
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'ai-explorer\logs') -File -ErrorAction SilentlyContinue |
+            ForEach-Object { "=== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AIExplorer-Setup-${{ env.VERSION }}
+          path: |
+            dist/AIExplorer-Setup-${{ env.VERSION }}-x64.exe
+            dist/AIExplorer-Setup-${{ env.VERSION }}-x64.exe.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.repository == 'Itneun-Lab/ai-explorer' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: AIExplorer-Setup-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Create release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "dist/AIExplorer-Setup-$env:VERSION-x64.exe"
+          $sha = "$exe.sha256"
+          $expected = ((Get-Content $sha -Raw).Trim() -split '\s+')[0]
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) { throw 'SHA-256 mismatch' }
+          $flags = @()
+          if ($env:VERSION.Contains('-')) { $flags += '--prerelease' }
+          $notes = 'Windows 10/11 x64용 설치 파일입니다. 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. 함께 올린 .sha256 파일로 내려받은 파일을 확인할 수 있습니다.'
+          gh release create "v$env:VERSION" $exe $sha --verify-tag --title "AI Explorer $env:VERSION" --notes $notes @flags
+          if ($LASTEXITCODE) { throw 'gh release create failed' }

@@ -1,0 +1,15 @@
+{
+  "name": "AI Explorer 원격",
+  "short_name": "AI Explorer",
+  "description": "PC의 AI Explorer 탭을 보고 지시합니다",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1e1e1e",
+  "theme_color": "#1e1e1e",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "timeoutSeconds": 600,
+  "cliCheckHours": 24,
+  "lowQuota": {
+    "fiveHourLeftBelow": 20,
+    "weeklyLeftBelow": 15
+  },
+  "reviewers": {
+    "claude": [
+      "codex",
+      "gemini"
+    ],
+    "codex": [
+      "claude",
+      "gemini"
+    ],
+    "agy": [
+      "claude",
+      "codex"
+    ],
+    "opencode": [
+      "claude",
+      "codex",
+      "gemini"
+    ]
+  },
+  "modes": {
+    "review": {
+      "claude": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "codex": {
+        "model": "gpt-6.2-sol",
+        "effort": "high"
+      },
+      "gemini": {
+        "model": "gemini-4-neon-high"
+      }
+    },
+    "plan": {
+      "claude": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "codex": {
+        "model": "gpt-6.2-astra",
+        "effort": "high"
+      },
+      "gemini": {
+        "model": "gemini-4-neon-high"
+      }
+    },
+    "stuck": {
+      "claude": {
+        "model": "opus",
+        "effort": "xhigh"
+      },
+      "codex": {
+        "model": "gpt-6.2-astra",
+        "effort": "xhigh"
+      },
+      "gemini": {
+        "model": "gemini-4-neon-xhigh"
+      }
+    }
+  }
+}
