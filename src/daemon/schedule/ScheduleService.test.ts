@@ -51,7 +51,7 @@ class FakeSm implements ScheduleSessions {
     const row: SessionRow = {
       id: `t${++this.n}`, tool: 'claude', cwd: 'D:\\work\\proj', command: 'claude', profile: null, paneId: 'p1',
       tabLabel: '야간', cliSessionId: U, status: 'running', exitCode: null, createdAt: 0, lastSeenAt: 0,
-      closedAt: null, pinnedAt: null, groupId: null, groupSlot: null, standbyAt: null, tabOrder: null, tabNote: null, ...over,
+      closedAt: null, pinnedAt: null, groupId: null, groupSlot: null, standbyAt: null, tabOrder: null, tabNote: null, model: null, effort: null, ...over,
     };
     this.rows.set(row.id, row);
     if (row.status === 'running') this.cli.set(row.id, 'up');

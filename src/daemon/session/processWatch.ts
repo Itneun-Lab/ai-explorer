@@ -1,6 +1,7 @@
 import type { LiveTab } from './liveTab.js';
 import type { PtyManager } from './PtyManager.js';
 import { readProcessNames } from './processJob.js';
+import { readServerTrees } from './serverProcs.js';
 import type { WorkInfo } from './workState.js';
 
 /** Processes a CLI keeps for itself, never counted as work it left running
@@ -26,6 +27,9 @@ export interface ProcessWatchHost {
   /** pid → executable name of the running ones; null where unsupported.
    *  Tests inject one. */
   processNames: ((pids: readonly number[]) => Map<number, string> | null) | undefined;
+  /** Of a tab's processes, how many trees are servers (serverProcs.ts); null =
+   *  can't tell. Tests inject one. */
+  serverTrees?: ((pids: readonly number[]) => number | null) | undefined;
   /** The tab if its PTY runs; held: also while it is ending. */
   live(id: string): WatchedTab | undefined;
   held(id: string): WatchedTab | undefined;
@@ -108,6 +112,23 @@ export class ProcessWatch {
       extra.push({ pid, name: name || `pid ${pid}` });
     }
     return extra;
+  }
+
+  /**
+   * What became of the `shells` background shells claude reported at a stop:
+   * 'running' = at least one does work; 'servers' = as many process trees
+   * listen on a port as there are shells, so nothing is left that ends by
+   * itself; 'ended' = the tab has no process of its own left; null = can't
+   * tell. Processes that aren't shells (an MCP server started late) can only
+   * hide an end, not a server.
+   */
+  shellsLeft(id: string, shells: number): 'running' | 'servers' | 'ended' | null {
+    const list = this.extraProcessList(id);
+    if (list === null) return null;
+    if (list.length === 0) return 'ended';
+    let servers: number | null = null;
+    try { servers = (this.host.serverTrees ?? readServerTrees)(list.map((p) => p.pid)); } catch { /* can't tell */ }
+    return servers !== null && servers > 0 && servers >= shells ? 'servers' : 'running';
   }
 
   /**

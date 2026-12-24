@@ -23,6 +23,7 @@ import { registerSkillsRoutes, type SkillsRoutesDeps } from './routes/skills.js'
 import { findSkillsBundle } from '../util/skills.js';
 import { registerResourceRoutes } from './routes/resources.js';
 import { registerUsageRoutes } from './routes/usage.js';
+import { registerModelRoutes } from './routes/models.js';
 import { registerToolsRoutes } from './routes/tools.js';
 import { registerClipboardRoutes } from './routes/clipboard.js';
 import { registerScheduleRoutes } from './routes/schedules.js';
@@ -139,6 +140,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
     ...(deps.skills?.availability ? { availability: deps.skills.availability } : {}),
   });
   registerUsageRoutes(f);
+  registerModelRoutes(f);
   registerToolsRoutes(f, { sm: deps.sm, retiredTools: () => retiredTools(deps.config) });
   registerClipboardRoutes(f);
   if (deps.schedules) registerScheduleRoutes(f, { schedules: deps.schedules });

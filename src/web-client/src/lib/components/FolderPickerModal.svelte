@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { HttpClient } from '../api/httpClient';
   import type { FsEntry } from '../api/types';
+  import { hostPickFolder, saveLastPick, startFolder } from '../folderPicker';
 
   let { initial, onConfirm, onCancel }:
     { initial?: string | undefined;
@@ -9,6 +10,15 @@
       onCancel: () => void; } = $props();
 
   const client = new HttpClient();
+
+  // Inside the Electron app the Windows folder dialog is used and this modal
+  // draws nothing but a dim backdrop. Without the host API (remote web, dev
+  // HTTP, tests), or with AIE_NATIVE_FOLDER_PICKER=0 (host answers undefined),
+  // the in-app picker below is shown as before.
+  const hostPick = hostPickFolder();
+  let showInApp = $state<boolean>(hostPick === null);
+  let destroyed = false;
+  onDestroy(() => { destroyed = true; });
 
   let currentPath = $state<string>('');
   let parent = $state<string | null>(null);
@@ -72,9 +82,29 @@
     }
   }
 
-  onMount(() => { void load(initial && initial.trim() ? initial.trim() : undefined); });
+  /** The remembered last-pick parent may be gone: then start at the roots
+   *  instead of showing an error. A given `initial` keeps its error. */
+  async function loadStart(start: string | undefined): Promise<void> {
+    if (await load(start)) return;
+    if (start && start !== initial?.trim()) await load(undefined);
+  }
+
+  onMount(() => {
+    const start = startFolder(initial);
+    if (!hostPick) { void loadStart(start); return; }
+    void (async () => {
+      let picked: string | null | undefined;
+      try { picked = await hostPick(start); } catch { picked = undefined; }
+      if (destroyed) return;
+      if (picked === undefined) { showInApp = true; void loadStart(start); return; }
+      if (picked === null) { onCancel(); return; }
+      saveLastPick(picked);
+      onConfirm(picked);
+    })();
+  });
 
   function onKey(e: KeyboardEvent): void {
+    if (!showInApp) return;
     if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
     else if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); void goBack(); }
     else if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); void goForward(); }
@@ -83,9 +113,11 @@
   /** Mouse side buttons: 3 = 뒤로, 4 = 앞으로. mousedown is swallowed so the
    *  press doesn't also act as a page navigation. */
   function onMouseDown(e: MouseEvent): void {
+    if (!showInApp) return;
     if (e.button === 3 || e.button === 4) e.preventDefault();
   }
   function onMouseUp(e: MouseEvent): void {
+    if (!showInApp) return;
     if (e.button === 3) { e.preventDefault(); void goBack(); }
     else if (e.button === 4) { e.preventDefault(); void goForward(); }
   }
@@ -93,6 +125,7 @@
   function confirm(): void {
     const final = typed.trim();
     if (!final) return;
+    saveLastPick(final);
     onConfirm(final);
   }
 
@@ -122,6 +155,10 @@
 
 <svelte:window onkeydown={onKey} onmousedown={onMouseDown} onmouseup={onMouseUp} />
 
+{#if !showInApp}
+  <!-- Windows folder dialog is open (modal over the window): just dim the page. -->
+  <div class="overlay" role="presentation"></div>
+{:else}
 <div class="overlay" onclick={onCancel} role="presentation">
   <div class="modal" onclick={(e) => e.stopPropagation()} role="dialog" aria-label="폴더 선택">
     <header>
@@ -207,6 +244,7 @@
     </footer>
   </div>
 </div>
+{/if}
 
 <style>
   .overlay {

@@ -115,3 +115,39 @@ describe('tool and id helpers', () => {
     expect(toolLabel('gemini')).toBe('gemini');
   });
 });
+
+describe('tabInfoRows — 모델·effort', () => {
+  const rows = (i: TabInfo, tm?: Parameters<typeof tabInfoRows>[1]): ReturnType<typeof tabInfoRows> => tabInfoRows(i, tm);
+  const find = (r: ReturnType<typeof tabInfoRows>, key: string): ReturnType<typeof tabInfoRows>[number] | undefined => r.find((x) => x.key === key);
+
+  it('shows the tab’s model and effort right after the CLI', () => {
+    const r = rows(info(), { model: 'opus', effort: 'high' });
+    const keys = r.map((x) => x.key);
+    expect(keys.slice(keys.indexOf('tool'), keys.indexOf('tool') + 3)).toEqual(['tool', 'model', 'effort']);
+    expect(find(r, 'model')).toMatchObject({ label: '모델', value: 'opus', copy: 'opus' });
+    expect(find(r, 'effort')).toMatchObject({ label: 'effort', value: 'high', copy: 'high' });
+  });
+
+  it('a tab with neither says CLI 기본값 (and has nothing to copy)', () => {
+    const r = rows(info(), { model: null, effort: null });
+    expect(find(r, 'model')).toMatchObject({ value: 'CLI 기본값' });
+    expect(find(r, 'effort')).toMatchObject({ value: 'CLI 기본값' });
+    expect(find(r, 'model')!.copy).toBeUndefined();
+    expect(find(r, 'effort')!.copy).toBeUndefined();
+    expect(find(rows(info(), { model: 'opus' }), 'effort')).toMatchObject({ value: 'CLI 기본값' });
+  });
+
+  it('has no model rows without the tab’s values, for a terminal, or for a tab started by another command', () => {
+    expect(find(rows(info()), 'model')).toBeUndefined();
+    expect(find(rows(info({ tool: 'shell', conversation: null }), { model: null, effort: null }), 'model')).toBeUndefined();
+    expect(find(rows(info({ command: 'D:\\tools\\my-claude.cmd' }), { model: null, effort: null }), 'model')).toBeUndefined();
+    expect(find(rows(info({ command: 'claude' }), { model: null, effort: null }), 'model')).toBeDefined();
+    expect(find(rows(info({ command: 'Claude' }), { model: null, effort: null }), 'model')).toBeDefined(); // case does not matter, as in the daemon
+  });
+
+  it('the rows of a call with no values are the ones it always had', () => {
+    expect(rows(info({ command: 'claude' })).map((x) => x.key)).toEqual([
+      'label', 'tool', 'conversationId', 'conversationTitle', 'cwd', 'command', 'state', 'createdAt', 'lastSeenAt', 'id', 'logDir',
+    ]);
+  });
+});

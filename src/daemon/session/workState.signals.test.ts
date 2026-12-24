@@ -1,15 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   WorkStateTracker, backgroundOf, LATE_INPUT_MS, LATE_STOP_MS, MIN_RUN_MS, SETTLE_MS, type WorkInfo,
 } from './workState.js';
 import type { CliSignal } from './signalHub.js';
 
 /** Manual clock + timers, as in workState.test.ts. */
-function harness() {
+function harness(shellsRun: (sid: string, shells: number) => boolean = () => false) {
   let now = 1_000_000;
   const timers: { at: number; fn: () => void; id: number }[] = [];
   let nextId = 1;
   const tr = new WorkStateTracker({
+    shellsRun,
     now: () => now,
     setTimer: (fn, ms) => { const id = nextId++; timers.push({ at: now + ms, fn, id }); return id; },
     clearTimer: (h) => { const i = timers.findIndex((t) => t.id === h); if (i >= 0) timers.splice(i, 1); },
@@ -506,5 +507,124 @@ describe('agy Esc', () => {
     h.advance(SETTLE_MS);
     expect(h.tr.get('s')?.state).toBe('idle');
     expect(h.events.map(([, i]) => i?.state)).not.toContain('done');
+  });
+});
+
+describe('a claude stop with work left running (unfinished)', () => {
+  const shell = { type: 'shell', status: 'running' };
+  const stop = (h: H, ...tasks: unknown[]) => (): void => { h.tr.signal('s', claude('Stop', { background_tasks: tasks })); };
+  /** claudeTab with a shell that does work (true) or serves (false). */
+  function tab(shellsRun = true): H {
+    const h = harness(() => shellsRun);
+    h.tr.track('s', 'claude');
+    h.tr.note('s', REST);
+    h.tr.signal('s', claude('SessionStart', { source: 'startup' }));
+    return h;
+  }
+
+  it('shells at work make the stop unfinished; servers alone do not; agents always do', () => {
+    const h = tab();
+    run(h, 6000, stop(h, shell));
+    h.advance(SETTLE_MS);
+    expect(h.tr.get('s')).toMatchObject({ state: 'done', background: 1, unfinished: true });
+    const s = tab(false);
+    run(s, 6000, stop(s, shell));
+    s.advance(SETTLE_MS);
+    expect(s.tr.get('s')).toMatchObject({ state: 'done', background: 1 });
+    expect(s.tr.get('s')?.unfinished).toBeUndefined();
+    const a = tab(false);
+    run(a, 6000, stop(a, { type: 'subagent', status: 'running' }));
+    a.advance(SETTLE_MS);
+    expect(a.tr.get('s')).toMatchObject({ state: 'done', agents: 1, unfinished: true });
+  });
+
+  it('claude takes the work up again: that stop is the finish, however short its run', () => {
+    const h = tab();
+    run(h, 6000, stop(h, shell));
+    h.advance(SETTLE_MS + 60_000);
+    run(h, MIN_RUN_MS - 1000, stop(h));
+    h.advance(SETTLE_MS);
+    expect(h.tr.get('s')).toMatchObject({ state: 'done', runMs: MIN_RUN_MS - 1000 });
+    expect(h.tr.get('s')?.unfinished).toBeUndefined();
+    // Told once: the next short run is a blink again.
+    h.advance(60_000);
+    run(h, MIN_RUN_MS - 1000, stop(h));
+    h.advance(SETTLE_MS);
+    expect(h.tr.get('s')?.state).toBe('idle');
+  });
+
+  it('a short run that leaves another shell is unfinished still; an Esc is idle', () => {
+    const h = tab();
+    run(h, 6000, stop(h, shell, shell));
+    h.advance(SETTLE_MS + 60_000);
+    run(h, 1000, stop(h, shell));
+    h.advance(SETTLE_MS);
+    expect(h.tr.get('s')).toMatchObject({ state: 'done', background: 1, unfinished: true });
+    run(h, 6000, () => h.tr.noteInterrupt('s'));
+    h.advance(SETTLE_MS);
+    expect(h.tr.get('s')?.state).toBe('idle');
+  });
+
+  it('finish() tells the same stop again as finished, once, and only while it stands', () => {
+    const h = tab();
+    run(h, 6000, stop(h, shell));
+    h.advance(SETTLE_MS);
+    const since = h.tr.get('s')!.since;
+    h.events.length = 0;
+    h.tr.finish('s', since - 1, false);
+    expect(h.events).toEqual([]);
+    h.tr.finish('s', since, false);
+    h.tr.finish('s', since, false);
+    expect(h.events).toEqual([['s', { state: 'done', since, runMs: 6000 }]]);
+
+    const again = tab();
+    run(again, 6000, stop(again, shell));
+    again.advance(SETTLE_MS);
+    const at = again.tr.get('s')!.since;
+    again.tr.note('s', WORK_A);
+    again.tr.finish('s', at, false);
+    expect(again.tr.get('s')?.state).toBe('working');
+  });
+
+  it('servers left keep the shell count for the notice', () => {
+    const h = tab();
+    run(h, 6000, stop(h, shell));
+    h.advance(SETTLE_MS);
+    h.tr.finish('s', h.tr.get('s')!.since, true);
+    expect(h.tr.get('s')).toMatchObject({ state: 'done', background: 1 });
+    expect(h.tr.get('s')?.unfinished).toBeUndefined();
+  });
+
+  it('processes that cannot be read: finished, as before', () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const h = harness(() => { throw new Error('no access'); });
+    h.tr.track('s', 'claude');
+    h.tr.note('s', REST);
+    run(h, 6000, stop(h, shell));
+    h.advance(SETTLE_MS);
+    expect(h.tr.get('s')).toMatchObject({ state: 'done', background: 1 });
+    expect(h.tr.get('s')?.unfinished).toBeUndefined();
+    err.mockRestore();
+  });
+
+  it('a Stop that comes after the stop was told as finished does not take it back', () => {
+    const h = tab();
+    run(h, 6000);
+    h.advance(SETTLE_MS);
+    expect(h.tr.get('s')?.state).toBe('done');
+    h.events.length = 0;
+    stop(h, shell)();
+    expect(h.events).toEqual([]);
+  });
+
+  it('a late Stop with a shell, and a prompt after an unfinished stop', () => {
+    const h = tab();
+    run(h, 8000, () => h.tr.noteInterrupt('s'));
+    h.advance(SETTLE_MS + 1000);
+    stop(h, shell)();
+    expect(h.tr.get('s')).toMatchObject({ state: 'done', unfinished: true });
+    h.tr.signal('s', claude('PermissionRequest'));
+    expect(h.tr.get('s')?.state).toBe('input');
+    expect(h.tr.get('s')?.unfinished).toBeUndefined();
   });
 });

@@ -38,6 +38,9 @@ export interface SessionRow {
   tabOrder?: number | null;
   /** 탭 메모: the user's note on the tab (app only); null/absent = none. */
   tabNote?: string | null;
+  /** The tab's model and effort (shared/tabModel.ts); null/absent = the CLI's default. */
+  model?: string | null;
+  effort?: string | null;
 }
 
 /** Tab-bar order. A row without a place goes after those with one; rows
@@ -113,6 +116,35 @@ export interface CreateSessionRequest {
   /** 세로탭 그룹: open straight into this group's slot. */
   groupId?: string | null;
   groupSlot?: number | null;
+  /** Start on this model / effort (shared/tabModel.ts); absent or null = the CLI's default. */
+  model?: string | null;
+  effort?: string | null;
+  /** Start on this CLI conversation (a row's cliSessionId) instead of the
+   *  folder's newest one: 닫은 탭 다시 열기. Used with `resume: true`; the
+   *  daemon starts it by id (claude `--resume`, codex `resume`) and ignores
+   *  an id that is not a UUID. */
+  conversationId?: string | null;
+}
+
+/** GET /api/tools/claude-new-conversation: may a second claude tab be opened
+ *  on a folder that already has one? Only when a new claude tab gets a
+ *  conversation id of its own (`--session-id`). `reason` when not: 'version'
+ *  (claude older than 2.0.73, or its version not known yet), 'own-flags'
+ *  (the user's CLI 설정 choose the conversation themselves). */
+export interface ClaudeNewConversation {
+  available: boolean;
+  reason: 'version' | 'own-flags' | null;
+}
+
+export interface ModelEntry { id: string; label: string }
+/** GET /api/models/:tool. `error`: why the list is empty or partial (Korean). */
+export interface ModelList {
+  tool: string;
+  models: ModelEntry[];
+  /** Levels to offer when the model has no entry in effortsByModel. [] = no effort row. */
+  efforts: string[];
+  effortsByModel?: Record<string, string[]>;
+  error?: string;
 }
 
 export interface SessionEvent {
@@ -156,6 +188,11 @@ export interface WorkInfo {
    *  notification (they read `background`); listeners hear it with the stop
    *  only, a line drawn just after updates it quietly (see set). */
   agents?: number;
+  /** done, claude only: the reply ended, but shells or agents it started
+   *  still run (servers aside), so the work isn't finished: no ✓, no notice.
+   *  Gone, with the same `since`, once they end without claude taking it up
+   *  again, or only servers are left: that is the finish. */
+  unfinished?: true;
 }
 
 export type WorkStateItem = ({ id: string } & WorkInfo) | { id: string; gone: true };

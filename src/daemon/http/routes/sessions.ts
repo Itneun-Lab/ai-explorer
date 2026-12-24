@@ -12,6 +12,8 @@ import { updateBlocking } from '../../util/toolUpdateLock.js';
 import { SUPPORTED_TOOLS } from '../../config/Config.js';
 import { ConversationTitles } from '../../session/conversationTitle.js';
 import { CONVERSATION_ID } from '../../session/shellResolver.js';
+import { tabModelApplies } from '../../session/tabModel.js';
+import { EFFORT_PATTERN, MODEL_PATTERN, isValidEffort, isValidModel } from '../../../shared/tabModel.js';
 import type { SessionRow } from '../../types/session.js';
 export type { TabInfoState as SessionInfoState, TabInfo as SessionInfo } from '../../../shared/api.js';
 
@@ -106,12 +108,28 @@ export function registerSessionRoutes(f: FastifyInstance, deps: SessionRoutesDep
     return { steps };
   });
 
-  f.post<{ Body: CreateRequest }>('/api/sessions', async (req, reply) => {
+  // The body has no schema of its own (the client sends what CreateRequest
+  // names); only model and effort are checked here, and they end up on a
+  // cmd.exe line. A schema without additionalProperties leaves the rest alone.
+  f.post<{ Body: CreateRequest }>('/api/sessions', {
+    schema: {
+      body: {
+        type: 'object',
+        properties: {
+          model: { type: ['string', 'null'], pattern: MODEL_PATTERN },
+          effort: { type: ['string', 'null'], pattern: EFFORT_PATTERN },
+        },
+      },
+    },
+  }, async (req, reply) => {
     // Bail before spawn if the tool isn't on PATH — the UI surfaces this as
     // a "install required" dialog instead of a dead tab with cmd error.
     // Only enforced for the four AI CLIs (shell/cursor/opencode-fallback
     // don't appear in SUPPORTED_AVAILABILITY_TOOLS so they pass through).
     const tool = req.body.tool;
+    if (req.body.effort != null && !isValidEffort(tool, req.body.effort)) {
+      return reply.code(400).send({ error: `${tool}은(는) '${req.body.effort}' 강도를 지원하지 않습니다` });
+    }
     // An AI-only install has no cmd/PowerShell, Cursor or OpenCode tab. Only
     // a new tab comes through here: restore, 탭 다시 시작 and a schedule's
     // reopen start their row's tool inside SessionManager, so a tab already
@@ -266,6 +284,66 @@ export function registerSessionRoutes(f: FastifyInstance, deps: SessionRoutesDep
       const { cols, rows, yoloMode } = req.body;
       const newId = sm.restart(req.params.id, { cols, rows, ...(yoloMode == null ? {} : { yoloMode }) });
       if (newId === null) {
+        return reply.code(404).send({ error: 'session not running' });
+      }
+      return { id: newId };
+    },
+  );
+
+  // 모델 바꾸기: a running tab restarts on its own conversation with the new
+  // model and effort (the old row keeps its own until the new tab is up); a
+  // tab that isn't running only has its row changed, the next open applies it.
+  // null = the CLI's default. Body carries the pane size like restart's.
+  f.post<{ Params: { id: string }; Body: { model: string | null; effort: string | null; cols: number; rows: number } }>(
+    '/api/sessions/:id/model',
+    {
+      schema: {
+        body: {
+          type: 'object', additionalProperties: false, required: ['model', 'effort', 'cols', 'rows'],
+          properties: {
+            model: { type: ['string', 'null'], pattern: MODEL_PATTERN },
+            effort: { type: ['string', 'null'], pattern: EFFORT_PATTERN },
+            cols: { type: 'number' }, rows: { type: 'number' },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const old = sm.get(req.params.id);
+      if (!old) return reply.code(404).send({ error: 'not found' });
+      const { model, effort, cols, rows } = req.body;
+      if (!tabModelApplies(old.tool, old.command)) {
+        return reply.code(400).send({ error: '이 탭은 모델을 바꿀 수 없습니다. AI CLI를 그대로 실행한 탭만 됩니다.' });
+      }
+      if (model !== null && !isValidModel(model)) {
+        return reply.code(400).send({ error: `모델 이름이 올바르지 않습니다: ${model}` });
+      }
+      if (effort !== null && !isValidEffort(old.tool, effort)) {
+        return reply.code(400).send({ error: `${old.tool}은(는) '${effort}' 강도를 지원하지 않습니다` });
+      }
+      // An id that was already replaced (a second change in a row, or two at
+      // once): the tab that took its place runs on what the first change set.
+      // The same values are done; other values are not, and saying 200 would
+      // lose them.
+      const replaced = sm.replacementOf(old.id);
+      if (replaced) {
+        const now = sm.get(replaced);
+        if (now && now.model === model && now.effort === effort) return { id: replaced };
+        return reply.code(409).send({ error: 'tab-replaced' });
+      }
+      if (old.status !== 'running') {
+        if (!sm.setTabModel(old.id, model, effort)) return reply.code(404).send({ error: 'not found' });
+        return { id: old.id };
+      }
+      // Same as restart: find the CLI now, and leave the tab as it is while
+      // the CLI's files are being replaced.
+      await warmCliPath(old.command ?? old.tool);
+      const updating = updateBlocking(old.tool, old.command);
+      if (updating) return reply.code(409).send({ error: 'tool-updating', tool: updating });
+      const newId = sm.restart(old.id, { cols, rows }, 'client', { model, effort });
+      if (newId === null) {
+        // Replaced while the CLI path was looked up, by other values.
+        if (sm.replacementOf(old.id)) return reply.code(409).send({ error: 'tab-replaced' });
         return reply.code(404).send({ error: 'session not running' });
       }
       return { id: newId };

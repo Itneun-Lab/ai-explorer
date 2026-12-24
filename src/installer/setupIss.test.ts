@@ -20,4 +20,22 @@ describe('installer/setup.iss', () => {
     // On by default since Inno 6.7; it breaks junctions in every tab.
     expect(/^RedirectionGuard=(.+)$/m.exec(iss)?.[1]?.trim()).toBe('no');
   });
+
+  it('only cleans up leftovers inside the app folder, never what the app still uses', () => {
+    const names = [...iss.matchAll(/^Type: (?:files|filesandordirs); Name: "(.+)"$/gm)].map((m) => m[1]!);
+    expect(names.length).toBeGreaterThan(0);
+    const used = [
+      'resources\\app.asar',
+      'resources\\app.asar.unpacked\\node_modules\\better-sqlite3\\prebuilds\\win32-x64.node',
+      'resources\\app.asar.unpacked\\node_modules\\node-pty\\build\\Release\\conpty.node',
+      'resources\\app.asar.unpacked\\node_modules\\node-pty\\build\\Release\\conpty\\OpenConsole.exe',
+      'resources\\app.asar.unpacked\\node_modules\\node-pty\\prebuilds\\win32-x64\\conpty.node',
+      'resources\\app.asar.unpacked\\node_modules\\koffi\\build\\koffi\\win32_x64\\koffi.node',
+    ].map((p) => `{app}\\${p}`);
+    for (const name of names) {
+      expect(name.startsWith('{app}\\')).toBe(true);
+      const pattern = new RegExp(`^${name.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^\\\\]*')}(\\\\|$)`, 'i');
+      expect(used.filter((p) => pattern.test(p))).toEqual([]);
+    }
+  });
 });

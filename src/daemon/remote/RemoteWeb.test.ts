@@ -33,7 +33,7 @@ function row(id: string, over: Partial<SessionRow> = {}): SessionRow {
   return {
     id, tool: 'claude', cwd: `C:\\work\\${id}`, command: null, profile: null, paneId: null, tabLabel: null,
     cliSessionId: null, status: 'running', exitCode: null, createdAt: 1, lastSeenAt: 1, closedAt: null,
-    pinnedAt: null, groupId: null, groupSlot: null, standbyAt: null, tabOrder: 1, tabNote: null, ...over,
+    pinnedAt: null, groupId: null, groupSlot: null, standbyAt: null, tabOrder: 1, tabNote: null, model: null, effort: null, ...over,
   };
 }
 
@@ -562,6 +562,19 @@ describe('RemoteWeb notifications', () => {
     expect(pushes).toHaveLength(4);
     expect(decrypt(pushes[2]!.req.body, devs.find((d) => d.endpoint === pushes[2]!.req.url)!.ua))
       .toEqual({ title: 't2', body: '! 확인이 필요합니다', tabId: 't2', tag: 't2' });
+  });
+
+  it('an unfinished stop is not news; the same stop finished is, once', async () => {
+    await withDevices();
+    sm.setWork('t1', { state: 'done', since: 20, background: 1, unfinished: true });
+    await settle();
+    expect(pushes).toEqual([]);
+    sm.setWork('t1', { state: 'done', since: 20 });
+    await settle();
+    expect(pushes).toHaveLength(2);
+    sm.setWork('t1', { state: 'done', since: 20 });
+    await settle();
+    expect(pushes).toHaveLength(2);
   });
 
   it('the same state and since again (a background count change) is not news', async () => {

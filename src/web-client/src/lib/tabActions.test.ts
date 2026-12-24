@@ -5,6 +5,7 @@ import { sessionsStore } from './stores/sessionsStore.svelte';
 import type { SessionRow } from './api/types';
 import { toastStore } from './stores/toastStore.svelte';
 import { activityStore } from './stores/activityStore.svelte';
+import { closedTabsStore } from './stores/closedTabsStore.svelte';
 import { ToolUpdatingError } from './api/httpClient';
 import {
   closeTab, closeTabMessage, copyTabPath, discardTab, HANDOFF_HINT, leaveStoppedActive, openTabFolder, removeTab, renameTab,
@@ -118,6 +119,46 @@ describe('closeTab / suspendTab (the tab on display goes away)', () => {
     vi.spyOn(sessionsStore, 'suspend').mockImplementation(async (id: string) => {
       sessionsStore.sessions = sessionsStore.sessions.map((s) => (s.id === id ? sess(id, 'orphaned') : s));
     });
+  });
+
+  it('탭 닫기 keeps the tab’s model and effort for 닫은 탭 다시 열기, and only the ones it had', async () => {
+    closedTabsStore.buf = [];
+    sessionsStore.sessions = [sess('X', 'running')];
+    await closeTab({ ...sess('X', 'running'), model: 'opus', effort: 'high' } as SessionRow);
+    expect(closedTabsStore.buf).toEqual([{ tool: 'claude', name: 'claude', label: 'claude', cwd: '/x', paneId: PANE, model: 'opus', effort: 'high' }]);
+
+    closedTabsStore.buf = [];
+    sessionsStore.sessions = [sess('Y', 'running')];
+    await closeTab({ ...sess('Y', 'running'), model: null, effort: 'max' } as SessionRow);
+    expect(closedTabsStore.buf).toEqual([{ tool: 'claude', name: 'claude', label: 'claude', cwd: '/x', paneId: PANE, effort: 'max' }]);
+    expect(Object.keys(closedTabsStore.buf[0]!)).not.toContain('model');
+    closedTabsStore.buf = [];
+  });
+
+  it('탭 닫기 keeps the tab’s conversation id for 닫은 탭 다시 열기 (the row as it is now), only when it is one', async () => {
+    const U = '11111111-2222-4333-8444-555555555555';
+    const W = '99999999-8888-4777-8666-555555555555';
+    const withId = (id: string | null): SessionRow => ({ ...sess('X', 'running'), cliSessionId: id } as SessionRow);
+
+    closedTabsStore.buf = [];
+    sessionsStore.sessions = [withId(U)];
+    await closeTab(withId(U));
+    expect(closedTabsStore.buf).toEqual([{ tool: 'claude', name: 'claude', label: 'claude', cwd: '/x', paneId: PANE, cliSessionId: U }]);
+
+    // A /clear after the row was handed over: the store's row has the new id.
+    closedTabsStore.buf = [];
+    sessionsStore.sessions = [withId(W)];
+    await closeTab(withId(U));
+    expect(closedTabsStore.buf[0]).toMatchObject({ cliSessionId: W });
+
+    // No id yet, or something that is not a conversation id: the key is left out.
+    for (const id of [null, 'not-a-uuid', '']) {
+      closedTabsStore.buf = [];
+      sessionsStore.sessions = [withId(id)];
+      await closeTab(withId(id));
+      expect(Object.keys(closedTabsStore.buf[0]!)).not.toContain('cliSessionId');
+    }
+    closedTabsStore.buf = [];
   });
 
   it('a tab that went to 대기 while the close dialog was open is removed, not killed', async () => {
@@ -347,5 +388,15 @@ describe('restartTabWithNotice', () => {
     vi.spyOn(sessionsStore, 'restart').mockResolvedValue('B');
     await restartTabWithNotice('A', place({ started: () => { throw new Error('screen'); } }));
     expect(toastStore.message).toBe('탭 다시 시작 실패: screen');
+  });
+});
+
+describe('changeModelFailedText', () => {
+  it('says in words that the tab was already restarted with other values', async () => {
+    const { changeModelFailedText } = await import('./tabActions');
+    const { HttpError } = await import('./api/httpClient');
+    const replaced = new HttpError(409, '/api/sessions/x/model', 'Conflict', JSON.stringify({ error: 'tab-replaced' }));
+    expect(changeModelFailedText(replaced)).toContain('이미 다른 값으로 다시 시작');
+    expect(changeModelFailedText(new Error('boom'))).toBe('모델 바꾸기 실패: boom');
   });
 });

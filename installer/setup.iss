@@ -37,6 +37,24 @@ ChangesAssociations=yes
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+; Files older versions shipped and this one does not: installing over them never
+; removes them. Only list paths the build leaves out (package.json build.files).
+[InstallDelete]
+Type: filesandordirs; Name: "{app}\resources\app.asar.unpacked\src"
+Type: filesandordirs; Name: "{app}\resources\app.asar.unpacked\node_modules\better-sqlite3\build"
+Type: filesandordirs; Name: "{app}\resources\app.asar.unpacked\node_modules\better-sqlite3\deps"
+Type: filesandordirs; Name: "{app}\resources\app.asar.unpacked\node_modules\better-sqlite3\src"
+Type: filesandordirs; Name: "{app}\resources\app.asar.unpacked\node_modules\node-pty\third_party"
+Type: filesandordirs; Name: "{app}\resources\app.asar.unpacked\node_modules\node-pty\bin"
+Type: filesandordirs; Name: "{app}\resources\app.asar.unpacked\node_modules\node-pty\prebuilds\win32-arm64"
+Type: filesandordirs; Name: "{app}\resources\app.asar.unpacked\node_modules\node-pty\prebuilds\darwin-x64"
+Type: filesandordirs; Name: "{app}\resources\app.asar.unpacked\node_modules\node-pty\prebuilds\darwin-arm64"
+Type: files; Name: "{app}\resources\app.asar.unpacked\node_modules\better-sqlite3\prebuilds\linux*.node"
+Type: files; Name: "{app}\resources\app.asar.unpacked\node_modules\better-sqlite3\prebuilds\darwin-*.node"
+Type: files; Name: "{app}\resources\app.asar.unpacked\node_modules\better-sqlite3\prebuilds\win32-arm64.node"
+Type: files; Name: "{app}\libEGL.dll"
+Type: files; Name: "{app}\libGLESv2.dll"
+
 [Files]
 Source: "..\build\app\win-unpacked\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "post-install.ps1"; DestDir: "{app}"; Flags: ignoreversion

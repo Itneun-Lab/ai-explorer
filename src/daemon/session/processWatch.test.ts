@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ProcessWatch, type WatchedTab } from './processWatch.js';
+import { ProcessWatch, type ProcessWatchHost, type WatchedTab } from './processWatch.js';
 import type { WorkInfo } from './workState.js';
 
 const working: WorkInfo = { state: 'working', since: 1 };
@@ -14,7 +14,7 @@ function setup(over: { tracked?: boolean; names?: Map<number, string> | null | '
     names: over.names === undefined ? new Map([[10, 'cmd.exe'], [11, 'claude.exe']]) : over.names,
   };
   const processIds = vi.fn(() => ({ pids: state.pids, tracked: state.tracked }));
-  const watch = new ProcessWatch({
+  const host: ProcessWatchHost = {
     pty: { processIds, shellPid: () => 10 },
     processNames: () => {
       if (state.names === 'throw') throw new Error('no access');
@@ -22,8 +22,9 @@ function setup(over: { tracked?: boolean; names?: Map<number, string> | null | '
     },
     live: (id) => (id === 't1' && tab.live ? tab : undefined),
     held: (id) => (id === 't1' ? tab : undefined),
-  });
-  return { watch, tab, state, processIds };
+  };
+  const watch = new ProcessWatch(host);
+  return { host, watch, tab, state, processIds };
 }
 
 describe('ProcessWatch baseline and worked', () => {
@@ -127,5 +128,24 @@ describe('ProcessWatch.extraProcesses / shellUsers', () => {
     s.state.pids = [10, 11, 12, 13, 14];
     s.state.names = new Map([[10, 'cmd.exe'], [11, 'claude.exe'], [12, 'OpenConsole.exe'], [14, '']]);
     expect(s.watch.shellUsers('t1')).toEqual(['claude.exe', 'pid 14']);
+  });
+});
+
+describe('ProcessWatch.shellsLeft', () => {
+  it('running, servers, ended, or null when the processes cannot be listed', () => {
+    const s = setup();
+    let trees: number | null = 0;
+    s.host.serverTrees = () => trees;
+    expect(s.watch.shellsLeft('t1', 1)).toBeNull();
+    s.watch.onWork('t1', working);
+    expect(s.watch.shellsLeft('t1', 1)).toBe('ended');
+    s.state.pids = [10, 11, 12, 13];
+    s.state.names = new Map([[10, 'cmd.exe'], [11, 'claude.exe'], [12, 'bash.exe'], [13, 'node.exe']]);
+    expect(s.watch.shellsLeft('t1', 1)).toBe('running');
+    trees = 1;
+    expect(s.watch.shellsLeft('t1', 1)).toBe('servers');
+    expect(s.watch.shellsLeft('t1', 2)).toBe('running'); // the other shell is no server
+    trees = null;
+    expect(s.watch.shellsLeft('t1', 1)).toBe('running');
   });
 });

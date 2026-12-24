@@ -1,4 +1,11 @@
-import type { BackgroundInfo } from './api/types';
+import type { BackgroundInfo, WorkInfo } from './api/types';
+
+/** An unfinished stop as a background mark, for the seconds until the
+ *  daemon's own (it wants a process seen on two scans); null otherwise. */
+export function unfinishedMark(w: WorkInfo | null): BackgroundInfo | null {
+  if (!w?.unfinished) return null;
+  return { names: [], ...(w.background ? { shells: w.background } : {}), ...(w.agents ? { agents: w.agents } : {}) };
+}
 
 /** Hover text of the background mark: what the daemon knows, in one block. */
 export function backgroundTitle(b: BackgroundInfo): string {

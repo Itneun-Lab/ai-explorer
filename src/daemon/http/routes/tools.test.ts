@@ -11,6 +11,7 @@ import type { ToolAvailability } from '../../util/toolAvailability.js';
 import { UsageService, _useUsageServiceForTests } from '../../usage/usageService.js';
 import type { UsageReport } from '../../usage/types.js';
 import { toolBeingUpdated } from '../../util/toolUpdateLock.js';
+import { ModelService, _useModelServiceForTests } from '../../models/modelService.js';
 
 beforeEach(() => { _resetForTests(); });
 
@@ -30,6 +31,21 @@ function app(update: NonNullable<ToolsRoutesDeps['update']>) {
   registerToolsRoutes(f, { sm, update });
   return (tool = 'codex') => f.inject({ method: 'POST', url: '/api/tools/update', payload: { tool } });
 }
+
+describe('GET /api/tools/claude-new-conversation (같은 폴더에 claude 탭 하나 더)', () => {
+  it('answers what the session manager says, with the reason', async () => {
+    for (const answer of [
+      { available: true, reason: null },
+      { available: false, reason: 'version' },
+      { available: false, reason: 'own-flags' },
+    ] as const) {
+      const f = Fastify();
+      registerToolsRoutes(f, { sm: { list: () => [], claudeNewConversation: () => answer } as unknown as SessionManager });
+      const res = await f.inject({ method: 'GET', url: '/api/tools/claude-new-conversation' });
+      expect([res.statusCode, res.json()]).toEqual([200, answer]);
+    }
+  });
+});
 
 describe('POST /api/tools/update', () => {
   it('an AI-only install never installs OpenCode (its version row reads as not installed)', async () => {
@@ -93,6 +109,49 @@ describe('POST /api/tools/update', () => {
     const post = app({ blocked: () => false, detect: async () => codex(), install: async () => noRoot });
     const res = await post();
     expect([res.statusCode, res.json().error]).toEqual([409, 'npm-root-unknown']);
+  });
+
+  describe('the kept model list of the updated CLI', () => {
+    /** A model service whose codex list is read from a stand-in (no CLI starts), reads counted. */
+    function keptCodexList() {
+      const reads = { n: 0 };
+      const service = new ModelService({
+        now: Date.now,
+        installed: async () => true,
+        run: async () => ({ code: 0, stdout: '', timedOut: false }),
+        codexList: async () => { reads.n++; return { models: [{ id: `gpt-${reads.n}`, label: 'x' }], effortsByModel: {} }; },
+        blocked: () => false,
+      });
+      _useModelServiceForTests(service);
+      return { service, reads };
+    }
+
+    it('is dropped when the update succeeds, so the next list is read again', async () => {
+      const { service, reads } = keptCodexList();
+      try {
+        expect((await service.get('codex')).models[0]?.id).toBe('gpt-1');
+        expect((await service.get('codex')).models[0]?.id).toBe('gpt-1');
+        expect(reads.n).toBe(1);
+        const post = app({ blocked: () => false, detect: async () => codex(), install: async () => ({ ok: true }) });
+        expect((await post()).statusCode).toBe(200);
+        expect((await service.get('codex')).models[0]?.id).toBe('gpt-2');
+      } finally { _useModelServiceForTests(null); }
+    });
+
+    it('is kept when the update does not happen (refused, failed)', async () => {
+      const { service, reads } = keptCodexList();
+      try {
+        await service.get('codex');
+        const refused = app({ blocked: () => false, detect: async () => codex(), install: async () => ({ ok: false, reason: 'in-use', detail: 'x' }) });
+        expect((await refused()).statusCode).toBe(409);
+        const failed = app({ blocked: () => false, detect: async () => codex(), install: async () => ({ ok: false, reason: 'failed', detail: 'x' } as GuardedResult) });
+        expect((await failed()).statusCode).toBe(500);
+        const notNpm = app({ blocked: () => false, detect: async () => codex('other'), install: async () => ({ ok: true }) });
+        expect((await notNpm()).statusCode).toBe(409);
+        await service.get('codex');
+        expect(reads.n).toBe(1);
+      } finally { _useModelServiceForTests(null); }
+    });
   });
 });
 
@@ -243,6 +302,35 @@ describe('while a CLI is being installed', () => {
       expect((await h.update).statusCode).toBe(200);
     } finally {
       _useUsageServiceForTests(null);
+    }
+  });
+
+  it('waits for a model list read of the CLI that was already running before installing', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    // A stand-in read (no CLI starts): running for codex until released.
+    const service = new ModelService({
+      now: Date.now,
+      installed: async () => true,
+      run: async () => ({ code: 0, stdout: '', timedOut: false }),
+      codexList: async () => { await gate; return { models: [], effortsByModel: {} }; },
+      blocked: () => false,
+    });
+    _useModelServiceForTests(service);
+    try {
+      const read = service.get('codex');
+      const h = holding();
+      await until(() => h.calls.detect === 1);
+      await sleep(100);
+      expect(h.calls).toEqual({ detect: 1, install: 0 });
+      release();
+      await read;
+      await until(() => h.calls.install === 1);
+      expect(h.calls.install).toBe(1);
+      h.finish();
+      expect((await h.update).statusCode).toBe(200);
+    } finally {
+      _useModelServiceForTests(null);
     }
   });
 });

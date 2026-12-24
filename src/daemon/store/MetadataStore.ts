@@ -95,6 +95,9 @@ export class MetadataStore {
     if (!cols.has('tab_order')) db.exec(`ALTER TABLE sessions ADD COLUMN tab_order INTEGER`);
     // 탭 메모: the user's own note on the tab (shown only in the app).
     if (!cols.has('tab_note')) db.exec(`ALTER TABLE sessions ADD COLUMN tab_note TEXT`);
+    // Per-tab model and effort (shared/tabModel.ts); null = the CLI's own default.
+    if (!cols.has('model')) db.exec(`ALTER TABLE sessions ADD COLUMN model TEXT`);
+    if (!cols.has('effort')) db.exec(`ALTER TABLE sessions ADD COLUMN effort TEXT`);
     numberUnorderedTabs(db);
     const groupCols = new Set((db.prepare(`PRAGMA table_info(tab_groups)`).all() as { name: string }[]).map((c) => c.name));
     if (!groupCols.has('color')) db.exec(`ALTER TABLE tab_groups ADD COLUMN color TEXT`);
@@ -121,7 +124,8 @@ export class MetadataStore {
              cli_session_id AS cliSessionId, status, exit_code AS exitCode,
              created_at AS createdAt, last_seen_at AS lastSeenAt, closed_at AS closedAt,
              pinned_at AS pinnedAt, group_id AS groupId, group_slot AS groupSlot,
-             standby_at AS standbyAt, tab_order AS tabOrder, tab_note AS tabNote
+             standby_at AS standbyAt, tab_order AS tabOrder, tab_note AS tabNote,
+             model, effort
       FROM sessions WHERE status = ?
       ORDER BY last_seen_at DESC
     `);
@@ -133,11 +137,11 @@ export class MetadataStore {
       INSERT INTO sessions
         (id, tool, cwd, command, profile, pane_id, tab_label,
          cli_session_id, status, exit_code, created_at, last_seen_at, closed_at, log_root,
-         group_id, group_slot, tab_order)
+         group_id, group_slot, tab_order, model, effort)
       VALUES
         (@id, @tool, @cwd, @command, @profile, @paneId, @tabLabel,
          @cliSessionId, 'running', NULL, @createdAt, @lastSeenAt, NULL, @logRoot,
-         @groupId, @groupSlot, COALESCE(@tabOrder, ${NEXT_TAB_ORDER}))
+         @groupId, @groupSlot, COALESCE(@tabOrder, ${NEXT_TAB_ORDER}), @model, @effort)
     `);
     const run = this.db.transaction(() => {
       stmt.run({
@@ -153,6 +157,8 @@ export class MetadataStore {
         groupId: s.groupId ?? null,
         groupSlot: s.groupId == null ? null : (s.groupSlot ?? null),
         tabOrder: s.tabOrder ?? null,
+        model: s.model ?? null,
+        effort: s.effort ?? null,
         createdAt: now,
         lastSeenAt: now,
       });
@@ -193,7 +199,8 @@ export class MetadataStore {
              cli_session_id AS cliSessionId, status, exit_code AS exitCode,
              created_at AS createdAt, last_seen_at AS lastSeenAt, closed_at AS closedAt,
              pinned_at AS pinnedAt, group_id AS groupId, group_slot AS groupSlot,
-             standby_at AS standbyAt, tab_order AS tabOrder, tab_note AS tabNote
+             standby_at AS standbyAt, tab_order AS tabOrder, tab_note AS tabNote,
+             model, effort
       FROM sessions WHERE id = ?
     `);
     return (stmt.get(id) as SessionRow | undefined) ?? null;
@@ -320,6 +327,12 @@ export class MetadataStore {
   /** The tab's note; null removes it. */
   updateTabNote(id: string, note: string | null): boolean {
     const info = this.db.prepare(`UPDATE sessions SET tab_note = ? WHERE id = ?`).run(note, id);
+    return info.changes > 0;
+  }
+
+  /** The tab's model and effort; null = the CLI's default. */
+  updateTabModel(id: string, model: string | null, effort: string | null): boolean {
+    const info = this.db.prepare(`UPDATE sessions SET model = ?, effort = ? WHERE id = ?`).run(model, effort, id);
     return info.changes > 0;
   }
 

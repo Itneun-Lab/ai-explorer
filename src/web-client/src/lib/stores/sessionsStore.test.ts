@@ -13,6 +13,7 @@ function fakeDaemon(server: SessionRow[]) {
     listSessions: vi.fn(async () => server.map((s) => ({ ...s }))),
     acceptRestore: vi.fn(),
     restartSession: vi.fn(),
+    setTabModel: vi.fn(),
   };
   /** The old row ends and a new one starts, listed first (newest). */
   const reopen = (oldId: string, newId: string): string => {
@@ -69,6 +70,40 @@ describe('sessionsStore — a reopened tab keeps its place', () => {
     client.restartSession.mockImplementation(async () => reopen('C', 'C2'));
     await store.restart('C', dim);
     expect(ids(store)).toEqual(['A2', 'B', 'C2']);
+  });
+
+  it('모델 바꾸기 on a running tab (a new id) does the same, and sends the choice and size', async () => {
+    const server = [row('A'), row('B'), row('C')];
+    const { client, reopen, store } = fakeDaemon(server);
+    await store.refresh();
+    client.setTabModel.mockImplementation(async () => ({ id: reopen('B', 'B2') }));
+    expect(await store.setModel('B', { model: 'opus', effort: 'high', ...dim })).toBe('B2');
+    expect(client.setTabModel).toHaveBeenCalledWith('B', { model: 'opus', effort: 'high', cols: 80, rows: 24 });
+    expect(ids(store)).toEqual(['A', 'B2', 'C']);
+  });
+
+  it('모델 바꾸기 on a tab with no process keeps its id and its place, and reads the list again', async () => {
+    const server = [row('A'), row('B', 'pane-only', 'orphaned'), row('C')];
+    const { client, store } = fakeDaemon(server);
+    await store.refresh();
+    client.setTabModel.mockImplementation(async () => {
+      server[1] = { ...server[1]!, model: 'sonnet' } as SessionRow;
+      return { id: 'B' };
+    });
+    expect(await store.setModel('B', { model: 'sonnet', effort: null, ...dim })).toBe('B');
+    expect(ids(store)).toEqual(['A', 'B', 'C']);
+    expect(store.sessions[1]!.model).toBe('sonnet');
+    expect(client.listSessions).toHaveBeenCalledTimes(2);
+  });
+
+  it('a refused 모델 바꾸기 changes nothing in the list', async () => {
+    const server = [row('A'), row('B')];
+    const { client, store } = fakeDaemon(server);
+    await store.refresh();
+    client.setTabModel.mockRejectedValue(new Error('boom'));
+    await expect(store.setModel('A', { model: 'opus', effort: null, ...dim })).rejects.toThrow('boom');
+    expect(ids(store)).toEqual(['A', 'B']);
+    expect(client.listSessions).toHaveBeenCalledTimes(1);
   });
 
   it('keeps each pane’s order when panes share the list', async () => {

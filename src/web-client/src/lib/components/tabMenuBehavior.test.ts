@@ -84,7 +84,30 @@ function startDaemon(): void {
         const next = { ...s, id: `${s.id}-r`, status: 'running' as const };
         daemonRows.splice(at, 1, next);
         return ok({ id: next.id });
+      } else if (m[2] === 'model') {
+        // A running tab is restarted on the new choice (new id); one with no process only keeps it.
+        const b = JSON.parse(body!) as { model: string | null; effort: string | null };
+        if (s.status === 'running') {
+          const next = { ...s, id: `${s.id}-m`, model: b.model, effort: b.effort };
+          daemonRows.splice(at, 1, next);
+          return ok({ id: next.id });
+        }
+        s.model = b.model;
+        s.effort = b.effort;
+        return ok({ id: s.id });
       }
+    }
+    if (key === 'GET /api/models/codex') {
+      return ok({
+        tool: 'codex', efforts: ['low', 'medium', 'high'], effortsByModel: { 'gpt-5.5': ['low', 'medium', 'high', 'xhigh'] },
+        models: [{ id: 'gpt-5.5', label: 'GPT-5.5' }],
+      });
+    }
+    if (key === 'GET /api/models/claude') {
+      return ok({
+        tool: 'claude', efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
+        models: [{ id: 'fable', label: 'fable' }, { id: 'opus', label: 'opus' }, { id: 'sonnet', label: 'sonnet' }],
+      });
     }
     if (key === 'POST /api/sessions/discard-restore') {
       const id = (JSON.parse(body!) as { id: string }).id;
@@ -367,15 +390,154 @@ describe.each([paneScreen, groupScreen])('$name 탭 메뉴 — 두 화면이 같
     expect(toastStore.message).toBe('탭 제거 실패: boom');
     expect(sessionsStore.sessions.some((s) => s.id === 'gamma')).toBe(true);
   });
+
+  describe('모델 바꾸기…', () => {
+    const picker = (): HTMLElement | null => document.querySelector('[role="dialog"][aria-label^="모델 선택"]');
+    const row = (name: string): HTMLButtonElement | undefined =>
+      [...document.querySelectorAll<HTMLButtonElement>('.overlay .row')].find((r) => r.querySelector('.name')?.textContent === name);
+    const chip = (name: string): HTMLButtonElement | undefined =>
+      [...document.querySelectorAll<HTMLButtonElement>('.overlay .chip')].find((c) => c.textContent?.trim() === name);
+    const click = (b: HTMLButtonElement | undefined, what: string): void => {
+      if (!b) throw new Error(`no ${what}`);
+      b.click();
+      flushSync();
+    };
+    /** What was sent, but for reading the model list. */
+    const sent = (): string[] => writes().filter((w) => !w.startsWith('GET /api/models/'));
+    const modelWrites = (): string[] => sent().filter((w) => w.includes('/model'));
+    /** Open 모델 바꾸기… on `sid` and wait for the model list. */
+    async function openPicker(sid: string): Promise<void> {
+      screen.openMenu(sid);
+      choose('모델 바꾸기…');
+      await settle();
+      expect(picker()).not.toBeNull();
+    }
+    /** Is the screen showing tab `sid` now (the restarted tab takes the old one's place)? */
+    const showing = (sid: string): boolean => (screen.grouped ? JSON.stringify(groupsStore.screen) === JSON.stringify({ kind: 'group', id: 'a' }) : layoutStore.getActive(PANE) === sid);
+
+    it('실행 중인 탭: 고르고 적용하면 다시 시작한다고 묻고, 확인하면 새 값으로 다시 시작해 새 탭을 보인다', async () => {
+      await openPicker('alpha');
+      expect(picker()!.textContent).toContain('적용하면 대화를 이어서 탭을 다시 시작합니다');
+      click(row('opus'), 'opus');
+      click(chip('high'), 'high');
+      press('적용');
+      expect(picker()).toBeNull();
+      expect(dialog()!.querySelector('h3')!.textContent).toBe('모델 바꾸기');
+      expect(dialog()!.querySelector('p')!.textContent).toContain("'alpha' 탭을 opus·high(으)로 바꿔 다시 시작할까요?");
+      press('취소');
+      await settle();
+      expect(sent()).toEqual([]);
+
+      await openPicker('alpha');
+      click(row('opus'), 'opus');
+      click(chip('high'), 'high');
+      press('적용');
+      press('다시 시작');
+      await settle();
+      expect(modelWrites()).toEqual(['POST /api/sessions/alpha/model {"model":"opus","effort":"high","cols":100,"rows":28}']);
+      expect(sessionsStore.sessions.map((s) => s.id)).toContain('alpha-m');
+      expect(sessionsStore.sessions.map((s) => s.id)).not.toContain('alpha');
+      expect(sessionsStore.sessions.find((s) => s.id === 'alpha-m')).toMatchObject({ model: 'opus', effort: 'high' });
+      expect(showing('alpha-m')).toBe(true);
+      expect(toastStore.message).toBeNull();
+    });
+
+    it('지금 값이 골라져 열리고, 바꾸지 않고 적용하면 아무것도 보내지 않는다', async () => {
+      const a = sessionsStore.sessions.find((s) => s.id === 'alpha')!;
+      a.model = 'opus';
+      a.effort = 'high';
+      await openPicker('alpha');
+      expect(row('opus')!.getAttribute('aria-selected')).toBe('true');
+      expect(chip('high')!.getAttribute('aria-pressed')).toBe('true');
+      press('적용');
+      await settle();
+      expect(dialog()).toBeNull();
+      expect(sent()).toEqual([]);
+    });
+
+    it('기본으로 되돌리면 model·effort를 null로 보낸다', async () => {
+      const a = sessionsStore.sessions.find((s) => s.id === 'alpha')!;
+      a.model = 'opus';
+      a.effort = 'high';
+      await openPicker('alpha');
+      click(row('기본 (CLI 설정을 따름)'), '기본');
+      click(chip('기본'), 'effort 기본');
+      press('적용');
+      press('다시 시작');
+      await settle();
+      expect(modelWrites()).toEqual(['POST /api/sessions/alpha/model {"model":null,"effort":null,"cols":100,"rows":28}']);
+    });
+
+    it('닫힌 탭·대기 탭: 묻지 않고 값만 저장하고, 탭은 그대로(다시 시작하지 않는다)', async () => {
+      for (const [sid, model, effort] of [['gamma', 'sonnet', null], ['delta', 'gpt-5.5', 'xhigh']] as const) {
+        screen.openMenu(sid);
+        choose('모델 바꾸기…');
+        await settle();
+        expect(picker()!.textContent).toContain('값만 저장하고 다음에 열 때 적용합니다');
+        expect(picker()!.textContent).not.toContain('다시 시작합니다');
+        click(row(model), model);
+        if (effort) click(chip(effort), effort);
+        press('적용');
+        await settle();
+        expect(dialog()).toBeNull();
+      }
+      expect(sent()).toEqual([
+        'POST /api/sessions/gamma/model {"model":"sonnet","effort":null,"cols":100,"rows":28}',
+        'POST /api/sessions/delta/model {"model":"gpt-5.5","effort":"xhigh","cols":100,"rows":28}',
+      ]);
+      expect(sessionsStore.sessions.map((s) => s.id)).toEqual(['alpha', 'beta', 'gamma', 'delta', 'zeta', 'plain']);
+      expect(sessionsStore.sessions.find((s) => s.id === 'gamma')).toMatchObject({ model: 'sonnet', status: 'orphaned' });
+      expect(sessionsStore.sessions.find((s) => s.id === 'delta')).toMatchObject({ model: 'gpt-5.5', effort: 'xhigh', status: 'orphaned' });
+    });
+
+    it('셸 탭에는 항목이 없다', () => {
+      screen.openMenu('beta');
+      expect(menuLabels()).not.toContain('모델 바꾸기…');
+    });
+
+    it('중지된 뒤 실패하면 알리고 목록을 새로 읽는다', async () => {
+      fails('POST /api/sessions/alpha/model', 500, { error: 'boom' }, () => {
+        daemonRows.find((s) => s.id === 'alpha')!.status = 'orphaned';
+      });
+      await openPicker('alpha');
+      click(row('opus'), 'opus');
+      press('적용');
+      press('다시 시작');
+      await settle();
+      expect(toastStore.message).toBe('모델 바꾸기 실패: boom');
+      expect(refreshes()).toBe(1);
+      expect(sessionsStore.sessions.find((s) => s.id === 'alpha')!.status).toBe('orphaned');
+    });
+
+    it('업데이트 중이라 거절되면 알린다', async () => {
+      fails('POST /api/sessions/alpha/model', 409, { error: 'tool-updating', tool: 'claude' });
+      await openPicker('alpha');
+      click(row('opus'), 'opus');
+      press('적용');
+      press('다시 시작');
+      await settle();
+      expect(toastStore.message).toBe('모델 바꾸기 실패: Claude 업데이트가 진행 중이라 지금은 열 수 없습니다. 업데이트가 끝나면 다시 시도하세요.');
+      expect(sessionsStore.sessions.map((s) => s.id)).toContain('alpha');
+    });
+
+    it('Esc는 고르기 창만 닫고 아무것도 보내지 않는다', async () => {
+      await openPicker('alpha');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      flushSync();
+      expect(picker()).toBeNull();
+      expect(dialog()).toBeNull();
+      expect(sent()).toEqual([]);
+    });
+  });
 });
 
 // ═══ 가로탭 only ═════════════════════════════════════════════════════════
 describe('가로탭 탭 메뉴 — 항목은 탭 상태에 따라', () => {
   beforeEach(() => setup(paneScreen));
 
-  it('실행 중: 폴더·경로·이름·메모·정보·고정, 세션 닫기, 탭 닫기 순', () => {
+  it('실행 중: 폴더·경로·이름·메모·정보·모델·고정, 세션 닫기, 탭 닫기 순', () => {
     paneScreen.openMenu('alpha');
-    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '고정', '세션 닫기', '탭 닫기']);
+    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '고정', '세션 닫기', '탭 닫기']);
     expect(menuItem('탭 닫기')!.classList.contains('danger')).toBe(true);
     expect(menuItem('세션 닫기')!.classList.contains('danger')).toBe(false);
   });
@@ -385,14 +547,14 @@ describe('가로탭 탭 메뉴 — 항목은 탭 상태에 따라', () => {
     a.tabNote = '메모';
     a.pinnedAt = 3;
     paneScreen.openMenu('alpha');
-    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 보기·고치기…', '정보 보기…', '고정 해제', '세션 닫기', '탭 닫기']);
+    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 보기·고치기…', '정보 보기…', '모델 바꾸기…', '고정 해제', '세션 닫기', '탭 닫기']);
   });
 
   it('닫힌 탭·대기 탭: 세션 닫기가 없다', () => {
     for (const sid of ['gamma', 'delta']) {
       groupUi.close();
       paneScreen.openMenu(sid);
-      expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '고정', '탭 닫기']);
+      expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '고정', '탭 닫기']);
       document.body.click();
       flushSync();
     }
@@ -602,7 +764,7 @@ describe('가로탭 탭 메뉴 — 목록으로 접힌 탭 줄(설정 › 탭 �
   it('머리글(보이는 탭)을 우클릭하면 그 탭의 같은 메뉴가 열린다', () => {
     header().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
     flushSync();
-    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '고정', '세션 닫기', '탭 닫기']);
+    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '고정', '세션 닫기', '탭 닫기']);
     choose('이름 변경');
     expect(document.querySelector<HTMLInputElement>('.overlay input')!.value).toBe('alpha');
   });
@@ -611,7 +773,7 @@ describe('가로탭 탭 메뉴 — 목록으로 접힌 탭 줄(설정 › 탭 �
     openList();
     rowOf('gamma').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
     flushSync();
-    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '고정', '탭 닫기']);
+    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '고정', '탭 닫기']);
     document.body.click();
     flushSync();
 
@@ -630,10 +792,10 @@ describe('가로탭 탭 메뉴 — 목록으로 접힌 탭 줄(설정 › 탭 �
 describe('세로탭 탭 메뉴 — 항목은 탭 상태에 따라', () => {
   beforeEach(() => setup(groupScreen));
 
-  it('그룹 안의 실행 중 탭: 이름·메모·정보·폴더·경로, 이동·빼기, 다시 시작·세션 닫기·탭 닫기 순', () => {
+  it('그룹 안의 실행 중 탭: 이름·메모·정보·모델·폴더·경로, 이동·빼기, 다시 시작·세션 닫기·탭 닫기 순', () => {
     groupScreen.openMenu('alpha');
     expect(menuLabels()).toEqual([
-      '이름 변경', '메모 쓰기…', '정보 보기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기',
+      '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기',
       '탭 다시 시작', '세션 닫기', '탭 닫기',
     ]);
     expect(menuItem('탭 닫기')!.classList.contains('danger')).toBe(true);
@@ -642,7 +804,7 @@ describe('세로탭 탭 메뉴 — 항목은 탭 상태에 따라', () => {
   it('그룹 밖의 탭은 그룹에서 빼기가 없다', () => {
     groupScreen.openMenu('zeta');
     expect(menuLabels()).toEqual([
-      '이름 변경', '메모 쓰기…', '정보 보기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '탭 다시 시작', '세션 닫기', '탭 닫기',
+      '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '탭 다시 시작', '세션 닫기', '탭 닫기',
     ]);
   });
 
@@ -650,13 +812,13 @@ describe('세로탭 탭 메뉴 — 항목은 탭 상태에 따라', () => {
     sessionsStore.sessions.find((s) => s.id === 'gamma')!.tabNote = '메모';
     groupScreen.openMenu('gamma');
     expect(menuLabels()).toEqual([
-      '이름 변경', '메모 보기·고치기…', '정보 보기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기', '탭 닫기',
+      '이름 변경', '메모 보기·고치기…', '정보 보기…', '모델 바꾸기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기', '탭 닫기',
     ]);
     groupUi.close();
     flushSync();
     groupScreen.openMenu('delta');
     expect(menuLabels()).toEqual([
-      '이름 변경', '메모 쓰기…', '정보 보기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기', '탭 닫기',
+      '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기', '탭 닫기',
     ]);
   });
 

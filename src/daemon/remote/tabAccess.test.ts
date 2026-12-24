@@ -9,7 +9,7 @@ const NOW = 10_000_000;
 const row = (id: string, over: Partial<SessionRow> = {}): SessionRow => ({
   id, tool: 'claude', cwd: `C:\\work\\${id}`, command: null, profile: null, paneId: null, tabLabel: null,
   cliSessionId: null, status: 'running', exitCode: null, createdAt: 0, lastSeenAt: 0, closedAt: null,
-  pinnedAt: null, groupId: null, groupSlot: null, standbyAt: null, tabOrder: null, tabNote: null, ...over,
+  pinnedAt: null, groupId: null, groupSlot: null, standbyAt: null, tabOrder: null, tabNote: null, model: null, effort: null, ...over,
 });
 
 interface Fake {
@@ -24,7 +24,7 @@ interface Fake {
   own?: Record<string, number | null>;
   outside?: (id: string, own: number | null) => string | null;
   /** Work info beyond the state: since / runMs per tab. */
-  workTime?: Record<string, { since: number; runMs?: number }>;
+  workTime?: Record<string, { since: number; runMs?: number; unfinished?: true }>;
 }
 
 function deps(f: Fake = {}): TabAccessDeps {
@@ -95,6 +95,7 @@ describe('listTabs state mapping', () => {
     expect(stateOf(row('a'), { cli: { a: 'gone' } })).toBe('exited');
     expect(stateOf(row('a'), { work: { a: 'working' } })).toBe('working');
     expect(stateOf(row('a'), { work: { a: 'done' } })).toBe('done');
+    expect(stateOf(row('a'), { work: { a: 'done' }, workTime: { a: { since: 1, unfinished: true } } })).toBe('background');
     expect(stateOf(row('a'), { work: { a: 'input' } })).toBe('input');
     expect(stateOf(row('a'), { work: { a: 'idle' } })).toBe('idle');
     expect(stateOf(row('a'), { work: { a: null } })).toBe('idle');

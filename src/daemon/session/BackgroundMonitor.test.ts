@@ -11,6 +11,14 @@ class FakeSm {
   users = new Map<string, string[] | null>();
   gone = new Set<string>();
   signalled = new Set<string>();
+  left: 'running' | 'servers' | 'ended' | null = 'running';
+  finished: Array<[string, number, boolean]> = [];
+  shellsLeft(): 'running' | 'servers' | 'ended' | null { return this.left; }
+  finishWork(id: string, since: number, left: boolean): void {
+    this.finished.push([id, since, left]);
+    const { unfinished: _u, ...rest } = this.work.get(id)!;
+    this.work.set(id, rest);
+  }
   private mutation: (() => void) | null = null;
   private workCb: ((sid: string, info: WorkInfo | null) => void) | null = null;
   workInfo(id: string): WorkInfo | null { return this.work.get(id) ?? null; }
@@ -336,5 +344,58 @@ describe('tabs that end', () => {
     scan();
     expect(mon.snapshot()).toEqual([]);
     spy.mockRestore();
+  });
+});
+
+describe('unfinished claude stops', () => {
+  const left = (over: Partial<WorkInfo> = {}): WorkInfo => done({ since: 7, background: 1, unfinished: true, ...over });
+  beforeEach(() => { rows = [{ id: 'c', tool: 'claude' }]; });
+
+  it('stay while a shell works, and finish on the second scan that finds none', () => {
+    sm.work.set('c', left());
+    sm.left = 'running';
+    scan(5);
+    expect(sm.finished).toEqual([]);
+    sm.left = 'ended';
+    scan();
+    expect(sm.finished).toEqual([]);
+    scan();
+    expect(sm.finished).toEqual([['c', 7, false]]);
+  });
+
+  it('a server that opened its port after the stop finishes it, with its shell kept', () => {
+    sm.work.set('c', left());
+    sm.left = 'servers';
+    scan(2);
+    expect(sm.finished).toEqual([['c', 7, true]]);
+  });
+
+  it('claude working again between the two scans starts the count over', () => {
+    sm.work.set('c', left());
+    sm.left = 'ended';
+    mon.start();
+    scan();
+    sm.workChanged('c', { state: 'working', since: 8 });
+    sm.workChanged('c', left());
+    scan();
+    mon.stop();
+    expect(sm.finished).toEqual([]);
+  });
+
+  it('agents hold it until claude exits', () => {
+    sm.work.set('c', left({ background: 0, agents: 1 }));
+    sm.left = 'ended';
+    scan(5);
+    expect(sm.finished).toEqual([]);
+    sm.gone.add('c');
+    scan(2);
+    expect(sm.finished).toEqual([['c', 7, false]]);
+  });
+
+  it('a finished stop is left alone', () => {
+    sm.work.set('c', done({ background: 1 }));
+    sm.left = 'ended';
+    scan(3);
+    expect(sm.finished).toEqual([]);
   });
 });

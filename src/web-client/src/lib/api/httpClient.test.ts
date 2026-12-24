@@ -44,6 +44,14 @@ describe('HttpClient.health', () => {
   });
 });
 
+describe('HttpClient.getClaudeNewConversation', () => {
+  it('GETs /api/tools/claude-new-conversation and returns the answer as it is', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ available: false, reason: 'version' }));
+    expect(await new HttpClient().getClaudeNewConversation()).toEqual({ available: false, reason: 'version' });
+    expect(mockFetch).toHaveBeenCalledWith('/api/tools/claude-new-conversation', { method: 'GET' });
+  });
+});
+
 describe('HttpClient.listSessions / createSession / killSession', () => {
   it('listSessions returns the rows', async () => {
     mockFetch.mockResolvedValue(jsonResponse({ sessions: [{ id: 's-1' }] }));
@@ -105,6 +113,47 @@ describe('HttpClient over the Electron IPC bridge', () => {
     await expect(c.openFolder('nope')).rejects.toMatchObject({ status: 404, message: 'session not found' });
     await expect(c.killSession('s1')).resolves.toBeUndefined();
     expect(request).toHaveBeenLastCalledWith('DELETE', '/api/sessions/s1', undefined);
+  });
+});
+
+describe('탭별 모델·effort', () => {
+  it('setTabModel POSTs the choice and the size to the tab’s /model route and answers with the id', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ id: 's2' }));
+    const r = await new HttpClient().setTabModel('s 1', { model: 'opus', effort: 'high', cols: 90, rows: 30 });
+    expect(r).toEqual({ id: 's2' });
+    expect(mockFetch).toHaveBeenCalledWith('/api/sessions/s%201/model', {
+      method: 'POST', body: JSON.stringify({ model: 'opus', effort: 'high', cols: 90, rows: 30 }),
+    });
+  });
+
+  it('setTabModel sends null for the CLI’s default', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ id: 's1' }));
+    await new HttpClient().setTabModel('s1', { model: null, effort: null, cols: 80, rows: 24 });
+    expect(JSON.parse(mockFetch.mock.calls[0]![1].body as string)).toEqual({ model: null, effort: null, cols: 80, rows: 24 });
+  });
+
+  it('setTabModel refused while the CLI is updated: a ToolUpdatingError; other errors keep the server’s words', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse({ error: 'tool-updating', tool: 'claude' }, 409));
+    const err = await new HttpClient().setTabModel('s1', { model: 'opus', effort: null, cols: 80, rows: 24 }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ToolUpdatingError);
+    mockFetch.mockResolvedValueOnce(jsonResponse({ error: 'invalid model' }, 400));
+    await expect(new HttpClient().setTabModel('s1', { model: '--x', effort: null, cols: 80, rows: 24 }))
+      .rejects.toMatchObject({ status: 400, message: 'invalid model' });
+  });
+
+  it('listModels GETs /api/models/<tool>, with ?refresh=1 to read it again', async () => {
+    const answer = { tool: 'codex', models: [{ id: 'gpt-5.5', label: 'GPT-5.5' }], efforts: ['low'] };
+    mockFetch.mockImplementation(async () => jsonResponse(answer));
+    const c = new HttpClient();
+    expect(await c.listModels('codex')).toEqual(answer);
+    expect(mockFetch).toHaveBeenLastCalledWith('/api/models/codex', { method: 'GET' });
+    await c.listModels('codex', true);
+    expect(mockFetch).toHaveBeenLastCalledWith('/api/models/codex?refresh=1', { method: 'GET' });
+  });
+
+  it('listModels hands an error answer over as it is (the daemon answers 200 with `error`)', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ tool: 'agy', models: [], efforts: [], error: 'agy가 설치되지 않음' }));
+    expect((await new HttpClient().listModels('agy')).error).toBe('agy가 설치되지 않음');
   });
 });
 

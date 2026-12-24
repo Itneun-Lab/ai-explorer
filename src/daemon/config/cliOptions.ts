@@ -12,6 +12,8 @@
 import {
   CLI_OPTION_TOOLS, EXTRA_ARGS_MAX, EXTRA_ARGS_PATTERN, type CliOptions, type CliOptionTool, type CliToolOptions,
 } from '../../shared/settings.js';
+import { modelFlags, stripModelArgs } from '../../shared/tabModel.js';
+import { tabModelApplies, type TabLaunch } from '../session/tabModel.js';
 import { CODEX_INSTRUCTIONS, type KoreanAssets } from './cliLanguage.js';
 
 /** CLIs that have an auto-approve ("YOLO") flag — see shellResolver YOLO_FLAGS. */
@@ -43,6 +45,7 @@ export function effectiveCliFlags(
   legacyYolo: boolean | undefined,
   lang?: KoreanAssetsSource,
   signals?: SignalFlagsSource,
+  tab?: TabLaunch,
 ): EffectiveCliFlags {
   const known = (CLI_OPTION_TOOLS as readonly string[]).includes(tool);
   const opt: CliToolOptions = known ? (cliOptions?.[tool as CliOptionTool] ?? {}) : {};
@@ -64,9 +67,17 @@ export function effectiveCliFlags(
       if (assets) parts.push(`--settings "${assets.claudeSettings}" --plugin-dir "${assets.claudePlugin}"`);
     }
   }
+  // The tab's own model and effort (shared/tabModel.ts), before the user's
+  // args like ours above; they replace the same flags in the user's args.
+  const tm = tab && tabModelApplies(tool, tab.command) ? tab : null;
+  const own = modelFlags(tool, tm);
+  if (own) parts.push(own);
   const extra = (opt.extraArgs ?? '').trim();
   // Defensive: the route schema already rejects these, but a hand-edited
   // config.json must never be able to inject into the cmd.exe line.
-  if (extra && isValidExtraArgs(extra)) parts.push(extra);
+  if (extra && isValidExtraArgs(extra)) {
+    const kept = stripModelArgs(tool, extra, tm);
+    if (kept) parts.push(kept);
+  }
   return { yolo, extraFlags: parts.join(' ') };
 }

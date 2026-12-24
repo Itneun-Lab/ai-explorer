@@ -8,6 +8,9 @@ import { CONVERSATION_ID, resolveShell } from './shellResolver.js';
 import { managesOwnSession } from './conversations.js';
 import { planConversation, type ConversationPlan } from './conversationPlan.js';
 import { TabRestorer } from './tabRestore.js';
+import { cleanTabModel, type TabLaunch } from './tabModel.js';
+import type { TabModel } from '../../shared/tabModel.js';
+import type { ClaudeNewConversation } from '../../shared/api.js';
 import { ExitHandling } from './exitHandling.js';
 import {
   WORK_TOOLS, type ConversationDeps, type CreateRequest, type ReplaceOrigin,
@@ -47,8 +50,11 @@ export interface SessionManagerDeps {
   onLogHealth?: (reason: string | null) => void;
   /** Per-CLI launch flags from Settings › CLI 설정 (see config/cliOptions.ts).
    *  When provided it is authoritative and the request's `yoloMode` is
-   *  ignored; tests and older callers omit it and keep passing yoloMode. */
-  cliFlags?: (tool: string) => { yolo: boolean; extraFlags: string };
+   *  ignored; tests and older callers omit it and keep passing yoloMode.
+   *  `tab` (its model, effort, command) is given only where a tab starts
+   *  (create): the flags it adds change neither the conversation plan nor
+   *  the checks that ask for `tool` alone. */
+  cliFlags?: (tool: string, tab?: TabLaunch) => { yolo: boolean; extraFlags: string };
   /** Full path to start a CLI by, from the lookup the routes run before a
    *  start (util/cliPath.ts), or null to start the bare name. Omitted in
    *  tests: bare names. */
@@ -59,6 +65,8 @@ export interface SessionManagerDeps {
   /** pid → executable name of the running ones (processJob.readProcessNames);
    *  null where unsupported. Tests inject one. */
   processNames?: (pids: readonly number[]) => Map<number, string> | null;
+  /** Test seam: ProcessWatchHost.serverTrees. */
+  serverTrees?: (pids: readonly number[]) => number | null;
   /** Tab schedules' request folder (schedule/tabRequests.ts). When set, each
    *  claude/codex tab gets AIE_TAB_ID, AIE_TAB_NONCE and AIE_REQUEST_DIR so a
    *  skill run inside it can reach the app. Omitted in tests: no variables. */
@@ -109,7 +117,15 @@ export class SessionManager {
   constructor(private readonly deps: SessionManagerDeps) {
     this.events = new TabEvents(deps.onLogHealth);
     this.store = deps.store;
-    this.work = deps.workState ?? new WorkStateTracker({ now: deps.now });
+    this.work = deps.workState ?? new WorkStateTracker({
+      now: deps.now,
+      // 'ended' too: the list may lag, and BackgroundMonitor finishes it soon.
+      // Can't tell (null): finished, as a server could hold it for good.
+      shellsRun: (id, shells) => {
+        const left = this.processes.shellsLeft(id, shells);
+        return left === 'running' || left === 'ended';
+      },
+    });
     this.logFiles = new TabLogFiles({
       store: deps.store,
       eventRoot: deps.eventRoot,
@@ -164,6 +180,7 @@ export class SessionManager {
     this.processes = new ProcessWatch({
       pty: { processIds: (id) => this.ptyManager.processIds(id), shellPid: (id) => this.ptyManager.shellPid(id) },
       processNames: deps.processNames,
+      serverTrees: deps.serverTrees,
       live: (id) => this.registry.live(id),
       held: (id) => this.registry.held(id),
     });
@@ -212,6 +229,22 @@ export class SessionManager {
     if (!row.cliSessionId || !CONVERSATION_ID.test(row.cliSessionId)) return null;
     if ((cmd === 'claude' || cmd === 'agy') && managesOwnSession(this.deps.cliFlags?.(cmd)?.extraFlags ?? '')) return null;
     return row.cliSessionId;
+  }
+
+  /**
+   * Whether a new claude tab would start on a conversation id of its own
+   * (planConversation): claude takes `--session-id` (version known and new
+   * enough) and the user's flags don't pick the conversation. A second claude
+   * tab on one folder is safe only then — otherwise its restart would
+   * `--continue` into the folder's newest conversation, maybe the other tab's.
+   * `reason`: why not ('version': too old or not known yet).
+   */
+  claudeNewConversation(): ClaudeNewConversation {
+    let named = false;
+    try { named = this.deps.conversations?.claudeCanName() ?? false; } catch { /* as unknown */ }
+    if (!named) return { available: false, reason: 'version' };
+    if (managesOwnSession(this.deps.cliFlags?.('claude')?.extraFlags ?? '')) return { available: false, reason: 'own-flags' };
+    return { available: true, reason: null };
   }
 
   /**
@@ -324,6 +357,16 @@ export class SessionManager {
     return 'up';
   }
 
+  /** What became of the shells claude left running (ProcessWatch). */
+  shellsLeft(id: string, shells: number): 'running' | 'servers' | 'ended' | null {
+    return this.processes.shellsLeft(id, shells);
+  }
+
+  /** An unfinished stop's shells or agents are over (WorkStateTracker). */
+  finishWork(id: string, since: number, left: boolean): void {
+    this.work.finish(id, since, left);
+  }
+
   /** The CLI rests and can take a prompt: its resting title, started a while
    *  ago, output quiet, and bracketed paste on (see PromptDelivery). */
   readyForInput(id: string, now: number): boolean {
@@ -389,7 +432,9 @@ export class SessionManager {
     const logRoot = this.logFiles.currentRoot();
     const log = EventLog.open(logRoot, id);
 
-    const cli = this.deps.cliFlags?.(req.tool);
+    // What the row keeps and what the launch line gets are the same values.
+    const tm = cleanTabModel(req.tool, req.command, req.model, req.effort);
+    const cli = this.deps.cliFlags?.(req.tool, { ...tm, command: req.command ?? null });
     const plan = planConversation(req, command, cwd, cli?.extraFlags ?? '', this.deps.conversations);
     if (req.strictConversation && plan.start?.mode !== 'resume') {
       try { log.close(); } catch { /* nothing started */ }
@@ -409,6 +454,8 @@ export class SessionManager {
         groupSlot: req.groupSlot ?? null,
         cliSessionId: plan.id,
         tabOrder: keep.tabOrder ?? null,
+        model: tm.model,
+        effort: tm.effort,
       },
       ts,
     );
@@ -654,13 +701,22 @@ export class SessionManager {
    * Use for the "탭 다시 시작" UI action when a PTY appears stuck or stale.
    * Returns the new session id, or null when `oldId` is not a *running*
    * session (orphaned rows should route through acceptRestore instead).
+   * `override`: the model and effort the new tab starts with instead of the
+   * old row's (모델 바꾸기); the old row keeps its own.
    */
   restart(
     oldId: string,
     dim: { cols: number; rows: number; yoloMode?: boolean },
     origin: ReplaceOrigin = 'client',
+    override?: TabModel,
   ): string | null {
-    return this.restorer.restart(oldId, dim, origin);
+    return this.restorer.restart(oldId, dim, origin, override);
+  }
+
+  /** The running tab that took the place of `id` (restart, restore, reopen),
+   *  or null: `id` was not replaced, or not in this run. */
+  replacementOf(id: string): string | null {
+    return this.restorer.liveReplacement(id);
   }
 
   /**
@@ -682,6 +738,15 @@ export class SessionManager {
     if (label.length === 0) throw new Error('label must not be empty');
     this.store.updateTabLabel(id, label);
     this.emitMutation();
+  }
+
+  /** Model and effort of a tab that isn't running (모델 바꾸기 on a closed or
+   *  standby tab): only the row changes, the next open applies it. False = no
+   *  such row. */
+  setTabModel(id: string, model: string | null, effort: string | null): boolean {
+    const changed = this.store.updateTabModel(id, model, effort);
+    if (changed) this.emitMutation();
+    return changed;
   }
 
   setPinned(id: string, pinned: boolean): void {

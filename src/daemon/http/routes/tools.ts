@@ -11,7 +11,9 @@ import { cliInstallsBlocked } from '../../util/cliAutoUpdate.js';
 import { helperCwd } from '../../util/systemRoot.js';
 import { beginToolUpdate, endToolUpdate, toolBeingUpdated } from '../../util/toolUpdateLock.js';
 import { usageSettled } from '../../usage/usageService.js';
+import { invalidateModels, modelsSettled } from '../../models/modelService.js';
 import type { SessionManager } from '../../session/SessionManager.js';
+import type { ClaudeNewConversation } from '../../../shared/api.js';
 
 export interface ToolsRoutesDeps {
   sm: SessionManager;
@@ -54,6 +56,11 @@ export function registerToolsRoutes(f: FastifyInstance, deps: ToolsRoutesDeps): 
       return detect();
     },
   );
+
+  // 같은 폴더에 claude 탭 하나 더: asked when the window opens (never cached
+  // client-side: the answer is false until the version is known, and the
+  // first ask starts the probe that makes it true).
+  f.get('/api/tools/claude-new-conversation', async (): Promise<ClaudeNewConversation> => deps.sm.claudeNewConversation());
 
   // Prerequisites the install guide checks before showing `npm install -g`
   // (a fresh PC may not even have Node.js). winget decides whether the
@@ -134,9 +141,11 @@ export function registerToolsRoutes(f: FastifyInstance, deps: ToolsRoutesDeps): 
         }
         // A version probe started before the lock (설정 opened a moment ago)
         // may still be running `<cli> --version`, and a usage reading may be
-        // running the CLI itself (agy's): let them end first.
+        // running the CLI itself (agy's), as may a model list (agy's,
+        // opencode's): let them end first.
         await probesSettled();
         await usageSettled(tool);
+        await modelsSettled(tool);
         if (!force) {
           const running = deps.sm.list().filter((s) => s.status === 'running' && s.tool === tool);
           if (running.length > 0) {
@@ -161,6 +170,8 @@ export function registerToolsRoutes(f: FastifyInstance, deps: ToolsRoutesDeps): 
           return reply.code(500).send({ error: 'update-failed', detail: result.detail });
         }
         invalidateVersions();
+        // The new version may offer other models than the list kept before.
+        invalidateModels(tool);
         const versions = await detect();
         const entry = versions.find((v) => v.tool === tool);
         return { ok: true, version: entry?.current ?? null };

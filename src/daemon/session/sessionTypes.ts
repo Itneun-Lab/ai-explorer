@@ -38,6 +38,10 @@ export interface CreateRequest {
    *  fallback to a fresh CLI or a new conversation (the prompt would land in
    *  a conversation that isn't the tab's). Throws before anything starts. */
   strictConversation?: boolean;
+  /** The model and effort to start on (shared/tabModel.ts); absent or null =
+   *  the CLI's own default. Kept on the row, so a restore starts the same. */
+  model?: string | null;
+  effort?: string | null;
 }
 
 /** Conversation ids for claude and codex tabs (session/conversations.ts).

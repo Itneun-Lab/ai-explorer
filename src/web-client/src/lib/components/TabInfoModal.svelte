@@ -3,7 +3,8 @@
   import type { TabInfo } from '../api/types';
   import { tabInfoStore } from '../stores/tabInfoStore.svelte';
   import { toastStore } from '../stores/toastStore.svelte';
-  import { tabInfoRows, toolLabel } from '../tabInfoText';
+  import { sessionsStore } from '../stores/sessionsStore.svelte';
+  import { CLI_DEFAULT, tabInfoRows, toolLabel } from '../tabInfoText';
 
   /** 정보 보기 window. Mounted while tabInfoStore.sid is set (MainScreen);
    *  the info is asked for once, when it opens. */
@@ -13,7 +14,12 @@
   let dialogEl: HTMLDivElement | undefined = $state(undefined);
 
   const MONO = new Set(['conversationId', 'cwd', 'command', 'id', 'logDir']);
-  const rows = $derived(info ? tabInfoRows(info) : []);
+  /** The tab's model and effort come from its row (the info has none); no row, no rows. */
+  const tm = $derived.by(() => {
+    const s = sessionsStore.sessions.find((x) => x.id === sid);
+    return s ? { model: s.model ?? null, effort: s.effort ?? null } : undefined;
+  });
+  const rows = $derived(info ? tabInfoRows(info, tm) : []);
   const title = $derived(info ? `탭 정보 — ${info.tabLabel ?? toolLabel(info.tool)}` : '탭 정보');
 
   if (sid) {
@@ -73,7 +79,7 @@
         {#each rows as row (row.key)}
           <div class="label">{row.label}</div>
           <div class="value">
-            <span class="text" class:none={row.value === '없음'} class:mono={MONO.has(row.key)}>{row.value}</span>
+            <span class="text" class:none={row.value === '없음' || row.value === CLI_DEFAULT} class:mono={MONO.has(row.key)}>{row.value}</span>
             {#if row.note}<span class="note">{row.note}</span>{/if}
           </div>
           {#if row.copy !== undefined}

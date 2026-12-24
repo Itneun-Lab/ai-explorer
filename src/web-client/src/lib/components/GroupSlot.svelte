@@ -9,6 +9,7 @@
   import { tabNoteStore, noteButtonTitle } from '../stores/tabNoteStore.svelte';
   import { tabInfoStore } from '../stores/tabInfoStore.svelte';
   import { tabTooltip } from '../tabInfoText';
+  import { modelBadge } from '../../../../shared/tabModel';
   import { menuBelowButton } from '../tabMenu';
   import { groupUi } from '../groups/groupUi.svelte';
   import { groupDrag } from '../groups/groupDrag.svelte';
@@ -104,6 +105,12 @@
    *  the focused slot, which is the one a 대기 screen hands focus to. */
   function toggleMaximize(): void {
     groupsStore.toggleMaximize(slot);
+    keyboardToSlot();
+  }
+
+  /** A window opened from this slot (the folder picker, 같은 탭 window) was
+   *  cancelled: the keyboard goes back to this slot's tab. */
+  function keyboardToSlot(): void {
     const a = document.activeElement as HTMLElement | null;
     if (a && el?.contains(a) && !a.matches('input, textarea')) a.blur();
     if (!session) return;
@@ -173,6 +180,7 @@
       <!-- The header's mouseleave cancels this too (the name sits inside it). -->
       <span class="name" role="presentation" onmouseenter={() => tabInfoStore.hover(session)}
             title={tabTooltip(session.tabLabel ?? TOOL_LABELS[session.tool], tabInfoStore.peek(session.id, session.cliSessionId))}>{session.tabLabel ?? TOOL_LABELS[session.tool]}</span>
+      {#if modelBadge(session)}{@const badge = modelBadge(session)}<span class="model-badge" title={`모델: ${badge}`}>{badge}</span>{/if}
       <span class="tool">{TOOL_LABELS[session.tool]}</span>
       <span class="cwd" title={session.cwd}>{session.cwd}</span>
       {#if isStandby(session)}<span class="state standby" title="대기 중 · 키를 누르면 같은 대화로 이어서 시작">대기</span>
@@ -224,7 +232,7 @@
   </div>
 </section>
 
-<TabLauncher bind:this={launcher} {paneTool} {target} {measure} />
+<TabLauncher bind:this={launcher} {paneTool} {target} {measure} onEscape={keyboardToSlot} />
 
 <style>
   .slot {
@@ -243,6 +251,8 @@
   .name { color: #e0e0e0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; flex-shrink: 0; }
   .name.dim { color: #777; }
   .tool { color: #888; flex-shrink: 0; }
+  /* 모델·effort (opus·high): small after the name; a long one is cut with …. */
+  .model-badge { color: #8a8a8a; font-size: 0.7rem; min-width: 0; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cwd {
     color: #6f6f6f; font-family: Consolas, monospace; font-size: 0.72rem; white-space: nowrap; overflow: hidden;
     text-overflow: ellipsis; min-width: 0; direction: rtl; text-align: left;

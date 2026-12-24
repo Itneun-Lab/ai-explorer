@@ -112,7 +112,9 @@ const realNotifier = new WorkNotifier({ now: () => Date.now(), show: showNotice 
 /** The tab's terminal is laid out on screen (not display:none). */
 export function isTabOnScreen(id: string): boolean {
   for (const el of document.querySelectorAll<HTMLElement>('[data-term-sid]')) {
-    if (el.dataset.termSid === id && el.offsetParent !== null) return true;
+    // data-covered: a 세로탭 slot under a maximized one (GroupScreen) — drawn,
+    // but dimmed behind it.
+    if (el.dataset.termSid === id && el.offsetParent !== null && !el.closest('[data-covered]')) return true;
   }
   return false;
 }
@@ -133,6 +135,9 @@ export function handleWorkChange(
 ): void {
   if (!c.next) return;
   if (c.next.state !== 'done' && c.next.state !== 'input') return;
+  // The reply ended, but what claude started still runs: the teal ring until
+  // the daemon says it is finished (the same stop without `unfinished`).
+  if (c.next.unfinished) return;
   if (env.inView(c.id)) { workStateStore.markSeen(c.id); return; }
   workStateStore.markUnseen(c.id);
   // The same stop, first read as done, then a prompt was drawn.

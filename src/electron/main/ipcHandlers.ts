@@ -1,6 +1,7 @@
-import { app, BrowserWindow, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron';
 import { isAppSender } from './appOrigin';
 import type { UpdateCheckResult, UpdateView } from '../shared/updateView';
+import { pickFolder } from './pickFolder';
 import { isElevated, relaunchElevatedNow } from './launch/elevation';
 
 export interface IpcWiring {
@@ -90,8 +91,20 @@ export function registerIpcHandlers(win: BrowserWindow, hooks: IpcHooks = {}): I
   handle('app:checkUpdate', () => hooks.update?.check() ?? null);
   handle('app:installUpdate', () => hooks.update?.install() ?? false);
 
+  // 폴더 선택: the Windows folder dialog, modal over the main window. Resolves
+  // the chosen path, null on cancel, undefined when AIE_NATIVE_FOLDER_PICKER=0
+  // (the page then shows its in-app dialog). See pickFolder.ts.
+  handle('dialog:pickFolder', (_e, defaultPath: unknown) => {
+    if (win.isDestroyed()) return null;
+    return pickFolder(defaultPath, {
+      showOpenDialog: (options) => dialog.showOpenDialog(win, options),
+      env: process.env,
+    });
+  });
+
   return {
     dispose: () => {
+      ipcMain.removeHandler('dialog:pickFolder');
       ipcMain.removeHandler('titlebar:minimize');
       ipcMain.removeHandler('titlebar:toggleMaximize');
       ipcMain.removeHandler('titlebar:close');

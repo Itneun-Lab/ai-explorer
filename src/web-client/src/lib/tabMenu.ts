@@ -1,5 +1,6 @@
 import type { SessionRow } from './api/types';
 import { TOOL_LABELS } from './constants';
+import { isModelTool } from '../../../shared/tabModel';
 
 /**
  * A tab's right-click menu, as the 가로탭 (a pane's tab bar) and the 세로탭
@@ -10,16 +11,19 @@ import { TOOL_LABELS } from './constants';
 export type TabMenuVariant = 'pane' | 'group';
 
 export type TabMenuAction =
-  | 'open-folder' | 'copy-path' | 'rename' | 'note' | 'info' | 'pin' | 'unpin'
+  | 'open-folder' | 'copy-path' | 'rename' | 'note' | 'info' | 'model' | 'pin' | 'unpin'
   | 'place' | 'unassign' | 'restart' | 'suspend' | 'close';
 
 export interface TabMenuItem { label: string; action: TabMenuAction; danger?: boolean }
 
 /** What the menu reads of a tab. */
-export type TabMenuTab = Pick<SessionRow, 'status' | 'tabNote' | 'pinnedAt'>;
+export type TabMenuTab = Pick<SessionRow, 'status' | 'tabNote' | 'pinnedAt' | 'tool' | 'command'>;
 
 /** 탭 다시 시작 — the tab bar's ↻ and the 세로탭 tab menu. */
 export const RESTART_TAB_LABEL = '탭 다시 시작';
+
+/** The tab menu's item that opens the 모델 고르기 창. */
+export const MODEL_CHANGE_LABEL = '모델 바꾸기…';
 
 export const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -44,7 +48,7 @@ export interface TabMenuVariantSpec {
 
 export const TAB_MENU_VARIANTS: Record<TabMenuVariant, TabMenuVariantSpec> = {
   pane: {
-    order: ['open-folder', 'copy-path', 'rename', 'note', 'info', 'pin', 'suspend', 'close'],
+    order: ['open-folder', 'copy-path', 'rename', 'note', 'info', 'model', 'pin', 'suspend', 'close'],
     nameOf: (s) => s.tabLabel ?? s.tool,
     genericFailure: false,
     discardMovesActive: true,
@@ -52,7 +56,7 @@ export const TAB_MENU_VARIANTS: Record<TabMenuVariant, TabMenuVariantSpec> = {
     restartRefreshesWhenRefused: false,
   },
   group: {
-    order: ['rename', 'note', 'info', 'open-folder', 'copy-path', 'place', 'unassign', 'restart', 'suspend', 'close'],
+    order: ['rename', 'note', 'info', 'model', 'open-folder', 'copy-path', 'place', 'unassign', 'restart', 'suspend', 'close'],
     nameOf: (s) => s.tabLabel ?? TOOL_LABELS[s.tool],
     genericFailure: true,
     discardMovesActive: false,
@@ -69,6 +73,9 @@ function itemFor(action: Exclude<TabMenuAction, 'unpin'>, tab: TabMenuTab, inGro
     case 'rename': return { label: '이름 변경', action };
     case 'note': return { label: tab.tabNote ? '메모 보기·고치기…' : '메모 쓰기…', action };
     case 'info': return { label: '정보 보기…', action };
+    // The four AI CLIs started as themselves (not a shell, not another command).
+    case 'model': return isModelTool(tab.tool) && (!tab.command || tab.command.toLowerCase() === tab.tool)
+      ? { label: MODEL_CHANGE_LABEL, action } : null;
     case 'pin': return tab.pinnedAt != null ? { label: '고정 해제', action: 'unpin' } : { label: '고정', action };
     case 'place': return { label: '그룹으로 이동…', action };
     case 'unassign': return inGroup ? { label: '그룹에서 빼기', action } : null;

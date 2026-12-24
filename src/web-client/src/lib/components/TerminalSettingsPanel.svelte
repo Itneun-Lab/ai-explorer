@@ -83,6 +83,7 @@
   <p class="hint">
     Claude·Codex 탭이 작업을 마치거나 승인·선택을 기다릴 때, 창이나 그 탭을 보고 있지 않으면
     Windows 알림을 띄웁니다. 탭의 ✓·! 표시는 끄더라도 보입니다.
+    Claude가 백그라운드 작업을 남기고 멈추면 그 작업이 끝난 뒤에 알립니다(개발 서버는 제외).
   </p>
 
   <label class="toggle-label">

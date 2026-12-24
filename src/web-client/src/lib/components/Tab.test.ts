@@ -107,3 +107,36 @@ describe('Tab tooltip', () => {
     expect(tabInfoStore.peek('x')).toBeNull();
   });
 });
+
+describe('Tab model badge', () => {
+  const badge = (): HTMLElement | null => document.querySelector('.model-badge');
+
+  it('a tab with a model shows it small after its name, with a title that says what it is', () => {
+    show({ badge: 'opus·high' });
+    expect(badge()!.textContent).toBe('opus·high');
+    expect(badge()!.getAttribute('title')).toBe('모델: opus·high');
+    // After the name, before the tab's buttons.
+    const at = (cls: string): number => [...tab().children].findIndex((c) => c.classList.contains(cls));
+    expect(at('label')).toBeGreaterThanOrEqual(0);
+    expect(at('model-badge')).toBe(at('label') + 1);
+  });
+
+  it('a tab on the CLI’s defaults shows nothing (no badge, no empty span)', () => {
+    show({ badge: null });
+    expect(badge()).toBeNull();
+    unmount(mounted!); mounted = null; document.body.innerHTML = '';
+    show({});
+    expect(badge()).toBeNull();
+    expect(document.querySelector('.label')!.classList.contains('has-badge')).toBe(false);
+  });
+
+  it('the name keeps its room: it is marked while a badge is beside it', () => {
+    show({ badge: 'gpt-5.5·xhigh' });
+    expect(document.querySelector('.label')!.classList.contains('has-badge')).toBe(true);
+  });
+
+  it('the tab’s own tooltip stays its name', () => {
+    show({ badge: 'opus' });
+    expect(tab().getAttribute('title')).toBe('로그인 작업');
+  });
+});

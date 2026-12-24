@@ -6,9 +6,12 @@ import { activityStore } from './stores/activityStore.svelte';
 import { settingsStore } from './stores/settingsStore.svelte';
 import { groupsStore } from './stores/groupsStore.svelte';
 import { toastStore } from './stores/toastStore.svelte';
-import { ToolUpdatingError } from './api/httpClient';
+import { HttpError, ToolUpdatingError } from './api/httpClient';
 import { TOOL_LABELS } from './constants';
 import { errText, RESTART_TAB_LABEL } from './tabMenu';
+import { modelBadge, type TabModel } from '../../../shared/tabModel';
+import { modelFields } from './modelChoice';
+import { trackedConversationId } from './tabInfoText';
 
 /** Defined in tabMenu.ts (no stores there); kept exported here for its importers. */
 export { RESTART_TAB_LABEL };
@@ -61,9 +64,12 @@ export async function closeTab(s: SessionRow): Promise<void> {
   const current = sessionsStore.sessions.find((x) => x.id === s.id);
   if (current?.status === 'orphaned') { await discardTab(current); return; }
   if (s.paneId) {
+    // The id of the row as it is now (a /clear changes it), when it is one.
+    const conversation = trackedConversationId(current?.cliSessionId ?? s.cliSessionId);
     closedTabsStore.push({
       tool: s.tool, name: s.tabLabel ?? s.tool, label: s.tabLabel ?? s.tool,
-      cwd: s.cwd, paneId: s.paneId,
+      cwd: s.cwd, paneId: s.paneId, ...modelFields(s),
+      ...(conversation ? { cliSessionId: conversation } : {}),
     });
   }
   await sessionsStore.kill(s.id);
@@ -200,6 +206,49 @@ export async function restartTabWithNotice(sid: string, where: RestartPlace): Pr
     if (refused && !where.refreshWhenRefused) return;
     await sessionsStore.refresh().catch(() => { /* next sessions-changed refreshes */ });
     if (!refused) where.stopped?.();
+  }
+}
+
+/** 모델 바꾸기's question for a running tab: the CLI is ended and started
+ *  again on the new choice, like 탭 다시 시작. */
+export function changeModelMessage(s: SessionRow, tm: TabModel): string {
+  const tool = TOOL_LABELS[s.tool];
+  const own = (s.tool === 'claude' || s.tool === 'codex') && !!s.cliSessionId;
+  const tail = s.tool === 'opencode' ? '(OpenCode는 이전 대화를 잇지 못하고 새 대화로 시작합니다.)'
+    : own ? '(이 탭의 대화로 이어집니다.)' : '(이전 대화는 가능한 경우 --continue로 이어집니다.)';
+  return `'${s.tabLabel ?? tool}' 탭을 ${modelBadge(tm) ?? 'CLI 기본값'}(으)로 바꿔 다시 시작할까요? `
+    + `지금 실행 중인 ${tool}을(를) 끝내고 같은 폴더에서 새로 시작합니다. ${tail}`;
+}
+
+export function changeModelFailedText(err: unknown): string {
+  // The tab was already restarted with other values (a second change sent
+  // before the first one's new tab was known).
+  if (err instanceof HttpError && err.status === 409 && err.message === 'tab-replaced') {
+    return '모델 바꾸기 실패: 탭이 이미 다른 값으로 다시 시작되었습니다. 탭을 확인한 뒤 다시 바꿔 주세요.';
+  }
+  return `모델 바꾸기 실패: ${errText(err)}`;
+}
+
+/** 모델 바꾸기, once chosen (and confirmed, for a running tab): the daemon
+ *  restarts a running tab on its conversation (a new id: `started`, as after
+ *  탭 다시 시작) and only saves the values of one with no process (same id:
+ *  nothing to show). Failures are reported here, as restartTabWithNotice does. */
+export async function changeTabModelWithNotice(sid: string, tm: TabModel, where: RestartPlace): Promise<void> {
+  const s = sessionsStore.sessions.find((x) => x.id === sid);
+  if (!s) return;
+  const wasRunning = s.status === 'running';
+  try {
+    const { cols, rows } = where.dims();
+    const newId = await sessionsStore.setModel(sid, { model: tm.model, effort: tm.effort, cols, rows });
+    if (newId !== sid) where.started(newId);
+  } catch (err) {
+    toastStore.show(changeModelFailedText(err));
+    // Refused before anything was stopped: the tab is still running.
+    const refused = err instanceof ToolUpdatingError;
+    if (refused && !where.refreshWhenRefused) return;
+    await sessionsStore.refresh().catch(() => { /* next sessions-changed refreshes */ });
+    // A tab that had no process was never stopped by this: nothing to leave.
+    if (!refused && wasRunning) where.stopped?.();
   }
 }
 

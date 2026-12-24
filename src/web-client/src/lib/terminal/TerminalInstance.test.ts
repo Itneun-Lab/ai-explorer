@@ -582,3 +582,23 @@ describe('TerminalInstance — xterm stops taking writes', () => {
     expect(stalled).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('TerminalInstance — keyboard after a click', () => {
+  it('xterm\'s own input box hands the keyboard to the app\'s', () => {
+    const term = make();
+    term.textarea!.focus();
+    frame();
+    expect(document.activeElement).not.toBe(term.textarea);
+    expect(host.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement!.tagName).toBe('TEXTAREA');
+  });
+
+  it('a window opened by that click within the same frame keeps the keyboard', () => {
+    const term = make();
+    const button = document.body.appendChild(document.createElement('button'));
+    term.textarea!.focus();
+    button.focus();
+    frame();
+    expect(document.activeElement).toBe(button);
+  });
+});

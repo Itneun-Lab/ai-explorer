@@ -96,3 +96,83 @@ describe('isValidExtraArgs', () => {
     expect(isValidExtraArgs('x'.repeat(301))).toBe(false);
   });
 });
+
+describe('effectiveCliFlags — 탭별 모델·effort', () => {
+  const lang = { claudeSettings: 'C:\\r\\cli-language\\claude-korean.json', claudePlugin: 'C:\\r\\cli-language\\claude-korean-plugin' };
+  const CODEX_LANG = `-c developer_instructions="${CODEX_INSTRUCTIONS}"`;
+
+  it('claude: the tab\'s choice replaces --model in the user args and keeps the rest', () => {
+    const o = { claude: { extraArgs: '--model sonnet --verbose' } };
+    expect(effectiveCliFlags('claude', o, false, undefined, undefined, { model: 'opus', effort: 'high' }).extraFlags)
+      .toBe('--model opus --effort high --verbose');
+    // Only what the tab sets is replaced: an effort the tab leaves alone stays the user's.
+    const p = { claude: { extraArgs: '--model sonnet --effort low' } };
+    expect(effectiveCliFlags('claude', p, false, undefined, undefined, { model: 'opus', effort: null }).extraFlags)
+      .toBe('--model opus --effort low');
+  });
+
+  it('codex: after --no-daemon and the Korean option, before the user args', () => {
+    const o = { codex: { korean: true, extraArgs: '-m gpt-5 --foo' } };
+    expect(effectiveCliFlags('codex', o, false, lang, undefined, { model: 'gpt-6.3-astra', effort: 'xhigh' }).extraFlags)
+      .toBe(`--no-daemon ${CODEX_LANG} -m gpt-6.3-astra -c model_reasoning_effort="xhigh" --foo`);
+  });
+
+  it('comes after the signal flags and the claude Korean flags, before the user args', () => {
+    const o = { claude: { korean: true, extraArgs: '--verbose' } };
+    expect(effectiveCliFlags('claude', o, false, lang, () => '--sig', { model: 'opus', effort: 'max' }).extraFlags)
+      .toBe(`--sig --settings "${lang.claudeSettings}" --plugin-dir "${lang.claudePlugin}" --model opus --effort max --verbose`);
+  });
+
+  it('agy and opencode: their own forms; opencode takes no effort', () => {
+    expect(effectiveCliFlags('agy', undefined, false, undefined, undefined, { model: 'gemini-3-pro-high', effort: 'none' }).extraFlags)
+      .toBe('--model gemini-3-pro-high --effort none');
+    expect(effectiveCliFlags('opencode', undefined, false, undefined, undefined, { model: 'opencode/big-pickle', effort: 'high' }).extraFlags)
+      .toBe('-m opencode/big-pickle');
+  });
+
+  it('a tab started through another command, a shell tab and an unknown CLI get nothing', () => {
+    const t = { model: 'opus', effort: 'high' };
+    const o = { claude: { extraArgs: '--model sonnet' } };
+    expect(effectiveCliFlags('claude', o, false, undefined, undefined, { ...t, command: 'cmd' }).extraFlags).toBe('--model sonnet');
+    expect(effectiveCliFlags('claude', o, false, undefined, undefined, { ...t, command: 'claude-dev' }).extraFlags).toBe('--model sonnet');
+    expect(effectiveCliFlags('shell', undefined, false, undefined, undefined, t).extraFlags).toBe('');
+    expect(effectiveCliFlags('cursor', undefined, false, undefined, undefined, t).extraFlags).toBe('');
+  });
+
+  it('a command that is the tool itself (any case) or none still counts', () => {
+    const t = { model: 'opus', effort: null };
+    expect(effectiveCliFlags('claude', undefined, false, undefined, undefined, { ...t, command: 'Claude' }).extraFlags).toBe('--model opus');
+    expect(effectiveCliFlags('claude', undefined, false, undefined, undefined, { ...t, command: null }).extraFlags).toBe('--model opus');
+  });
+
+  it('a value that fails the check is ignored (a hand-edited session.db), and the user args stay whole', () => {
+    const o = { claude: { extraArgs: '--model sonnet' } };
+    for (const bad of ['--dangerously-skip-permissions', 'a b', 'a&b', 'a"b', 'x'.repeat(129), '']) {
+      expect(effectiveCliFlags('claude', o, false, undefined, undefined, { model: bad, effort: null }).extraFlags, bad)
+        .toBe('--model sonnet');
+    }
+    // An effort the CLI doesn't have: claude has no "none", opencode no effort at all.
+    expect(effectiveCliFlags('claude', undefined, false, undefined, undefined, { model: 'opus', effort: 'none' }).extraFlags)
+      .toBe('--model opus');
+    expect(effectiveCliFlags('codex', { codex: { noDaemon: false } }, false, undefined, undefined, { model: null, effort: 'a-b' }).extraFlags).toBe('');
+  });
+
+  it('without a tab, or with an empty one, the output is as before', () => {
+    const o = { claude: { extraArgs: '--model sonnet' } };
+    const base = effectiveCliFlags('claude', o, false);
+    expect(effectiveCliFlags('claude', o, false, undefined, undefined, undefined)).toEqual(base);
+    expect(effectiveCliFlags('claude', o, false, undefined, undefined, { model: null, effort: null, command: null })).toEqual(base);
+  });
+
+  it('user args that are only the replaced flags leave no stray space', () => {
+    const o = { claude: { extraArgs: '--model sonnet' } };
+    expect(effectiveCliFlags('claude', o, false, undefined, undefined, { model: 'opus' }).extraFlags).toBe('--model opus');
+  });
+
+  it('the flags don\'t make claude or agy pick their own conversation (the plan and the checks agree)', () => {
+    for (const tool of ['claude', 'agy'] as const) {
+      const flags = effectiveCliFlags(tool, undefined, false, undefined, undefined, { model: 'opus', effort: 'max' }).extraFlags;
+      expect(managesOwnSession(flags), tool).toBe(false);
+    }
+  });
+});

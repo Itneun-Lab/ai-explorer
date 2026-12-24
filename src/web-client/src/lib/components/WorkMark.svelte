@@ -1,15 +1,16 @@
 <script lang="ts">
   import { workStateStore } from '../stores/workStateStore.svelte';
   import { backgroundStore } from '../stores/backgroundStore.svelte';
-  import { backgroundTitle } from '../backgroundText';
+  import { backgroundTitle, unfinishedMark } from '../backgroundText';
 
   /** A tab's work mark: a small spinner while a claude/codex tab works, then
    *  ✓ (끝남) or ! (확인 필요) until the tab is looked at. After that, a still
    *  teal ring while the CLI rests but something it started runs on (a dev
-   *  server, a background shell or agent, agy's long command). Nothing else. */
+   *  server, a background shell or agent, agy's long command). A claude stop
+   *  that left work running gets the ring at once, and ✓ when that is over. */
   let { sid, color = '#4080ff' }: { sid: string; color?: string } = $props();
   const mark = $derived(workStateStore.mark(sid));
-  const bg = $derived(mark === null ? backgroundStore.get(sid) : null);
+  const bg = $derived(mark === null ? backgroundStore.get(sid) ?? unfinishedMark(workStateStore.get(sid)) : null);
 </script>
 
 {#if mark === 'working'}

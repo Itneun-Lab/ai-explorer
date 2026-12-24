@@ -11,7 +11,7 @@ function row(over: Partial<SessionRow>): SessionRow {
     id: 'a', tool: 'claude', cwd: 'D:/p', command: 'claude', profile: null,
     paneId: 'pane-top-left', tabLabel: 'main', cliSessionId: null,
     status: 'running', exitCode: null, createdAt: 0, lastSeenAt: 0, closedAt: null, pinnedAt: null,
-    groupId: null, groupSlot: null, standbyAt: null, tabOrder: null, tabNote: null,
+    groupId: null, groupSlot: null, standbyAt: null, tabOrder: null, tabNote: null, model: null, effort: null,
     ...over,
   };
 }

@@ -1,8 +1,8 @@
 import type {
-  AgentRulesDoc, AgentRulesFileInfo, AgentRulesTool,
+  AgentRulesDoc, AgentRulesFileInfo, AgentRulesTool, ClaudeNewConversation,
   CreateSessionRequest, SkillActionResult, SkillsSnapshot, SkillTool, FsListResponse, HistoryEntry, ProjectFoldersResponse,
   StatusLineInfos, StatusLineTool, StandbyAcceptResult,
-  GroupMoveDto, ResourceSnapshot, RestoreOffer, ScheduleRunView, ScheduleView, ScreenStep, TabGroupDto, TabInfo, SessionRow, SettingsSnapshot, SettingsUpdateResult, Tool, ToolPrereqs, ToolVersionInfo, UsageReport, UsageTool, UserSettings,
+  GroupMoveDto, ModelList, ResourceSnapshot, RestoreOffer, ScheduleRunView, ScheduleView, ScreenStep, TabGroupDto, TabInfo, SessionRow, SettingsSnapshot, SettingsUpdateResult, Tool, ToolPrereqs, ToolVersionInfo, UsageReport, UsageTool, UserSettings,
 } from './types';
 import { daemonRequest } from './transport';
 import { TOOL_LABELS } from '../constants';
@@ -175,6 +175,13 @@ export class HttpClient {
     return this.fetchJson(`/api/tools/prereqs${qs}`);
   }
 
+  /** May a second claude tab be opened on a folder that has one (the new tab
+   *  would get a conversation id of its own)? Asked when the window that
+   *  offers it opens: the daemon says no until it knows claude's version. */
+  async getClaudeNewConversation(): Promise<ClaudeNewConversation> {
+    return this.fetchJson('/api/tools/claude-new-conversation');
+  }
+
   async getToolVersions(refresh = false): Promise<ToolVersionInfo[]> {
     const qs = refresh ? '?refresh=true' : '';
     const r = await this.fetchJson<{ versions: ToolVersionInfo[] }>(`/api/tools/versions${qs}`);
@@ -215,6 +222,26 @@ export class HttpClient {
       },
     ).catch((e: unknown) => { throw liftToolUpdating(e); });
     return r.id;
+  }
+
+  /** 모델 바꾸기: set a tab's model and effort (null = the CLI's default). A
+   *  running tab is restarted on its conversation and answers with its new
+   *  id; one with no process only has the values saved and keeps its id.
+   *  A ToolUpdatingError before anything was stopped. */
+  async setTabModel(
+    id: string,
+    body: { model: string | null; effort: string | null; cols: number; rows: number },
+  ): Promise<{ id: string }> {
+    return this.fetchJson<{ id: string }>(`/api/sessions/${encodeURIComponent(id)}/model`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }).catch((e: unknown) => { throw liftToolUpdating(e); });
+  }
+
+  /** The models a CLI offers (고르기 창). Always answers: a failure comes as
+   *  an empty list with `error`. `refresh`: read it again, not the kept one. */
+  async listModels(tool: string, refresh = false): Promise<ModelList> {
+    return this.fetchJson<ModelList>(`/api/models/${encodeURIComponent(tool)}${refresh ? '?refresh=1' : ''}`);
   }
 
   async resize(id: string, cols: number, rows: number): Promise<void> {

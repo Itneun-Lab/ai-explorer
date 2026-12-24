@@ -1,5 +1,6 @@
 import { TOOL_LABELS } from './constants';
 import type { TabInfo, TabInfoState } from './api/types';
+import { isModelTool, type TabModel } from '../../../shared/tabModel';
 
 /**
  * Words for a tab's info (정보 보기 and the tab tooltips). The tab's own name
@@ -17,6 +18,8 @@ export const TAB_INFO_STATE_LABELS: Record<TabInfoState, string> = {
 };
 
 const NONE = '없음';
+/** A tab with no model or effort of its own: the CLI's settings decide. */
+export const CLI_DEFAULT = 'CLI 기본값';
 
 /** Tools whose tabs have a CLI conversation to ask about (the daemon's rule). */
 const CONVERSATION_TOOLS: readonly string[] = ['claude', 'codex', 'agy'];
@@ -62,8 +65,10 @@ export interface TabInfoRow {
   note?: string;
 }
 
-/** The rows of the 정보 보기 window, in order. */
-export function tabInfoRows(info: TabInfo): TabInfoRow[] {
+/** The rows of the 정보 보기 window, in order. `tm`: the tab's model and effort
+ *  (the tab row has them, the daemon's info does not); without it no model
+ *  rows are shown. */
+export function tabInfoRows(info: TabInfo, tm?: Partial<TabModel> | null): TabInfoRow[] {
   const rows: TabInfoRow[] = [];
   const add = (key: string, label: string, value: string | null, extra: { copyable?: boolean; note?: string } = {}): void => {
     const row: TabInfoRow = { key, label, value: value ?? NONE };
@@ -73,6 +78,12 @@ export function tabInfoRows(info: TabInfo): TabInfoRow[] {
   };
   add('label', '탭 이름', info.tabLabel, { copyable: true, note: '이 이름은 앱에만 있고 CLI는 모릅니다.' });
   add('tool', 'CLI 종류', toolLabel(info.tool));
+  // Only a tab started as the CLI itself has a model of its own to show.
+  if (tm && isModelTool(info.tool) && (!info.command || info.command.toLowerCase() === info.tool)) {
+    for (const [key, label, value] of [['model', '모델', tm.model], ['effort', 'effort', tm.effort]] as const) {
+      rows.push({ key, label, value: value || CLI_DEFAULT, ...(value ? { copy: value } : {}) });
+    }
+  }
   if (info.conversation) {
     add('conversationId', 'CLI 대화 id', info.conversation.id, { copyable: true });
     add('conversationTitle', 'CLI 대화 제목', info.conversation.title, {

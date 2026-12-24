@@ -77,13 +77,20 @@ export class ConversationTracker {
   /** codex id → its rollout file, once found. */
   private readonly codexFiles = new Map<string, string>();
 
+  /** Per tab, the run end followed last: an unfinished stop is told again,
+   *  with the same `since`, when it becomes the finish. */
+  private readonly followed = new Map<string, number>();
+
   constructor(private readonly deps: ConversationTrackerDeps) {}
 
   /** WorkStateTracker.onChange listener: every run that ended (done, input,
    *  or idle after a run too short to count as work). */
   onWork(sid: string, info: WorkInfo | null): void {
-    if (!info || info.state === 'working' || info.runMs === undefined) return;
+    if (!info) { this.followed.delete(sid); return; }
+    if (info.state === 'working' || info.runMs === undefined) return;
     if (this.deps.signalled?.(sid) === true) return;
+    if (info.state === 'done' && this.followed.get(sid) === info.since) return;
+    this.followed.set(sid, info.since);
     const from = info.since - info.runMs - SLACK_MS;
     const prev = this.chains.get(sid) ?? Promise.resolve();
     const next = prev

@@ -7,6 +7,14 @@ export interface ClosedTab {
   label: string;
   cwd: string;
   paneId: string;
+  /** The tab's model and effort (only those it had), so reopening it keeps them. */
+  model?: string;
+  effort?: string;
+  /** The CLI conversation the tab was in (its row's cliSessionId, only a
+   *  valid id), so reopening it continues that conversation, not the folder's
+   *  newest (which may be another tab's). Absent: a tab with no id, or an
+   *  entry from before this — reopened on the folder's newest as ever. */
+  cliSessionId?: string;
 }
 
 export class ClosedTabsStore {

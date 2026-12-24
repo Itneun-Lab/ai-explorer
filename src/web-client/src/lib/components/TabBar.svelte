@@ -20,11 +20,15 @@
   import TabMenu from './TabMenu.svelte';
   import FolderPickerModal from './FolderPickerModal.svelte';
   import ToolInstallModal from './ToolInstallModal.svelte';
+  import ExistingTabChoiceModal from './ExistingTabChoiceModal.svelte';
   import { paneCellDimensions } from '../terminal/measure';
   import { getInstance } from '../terminal/instanceRegistry';
   import { leaveStoppedActive, renameTab, RESTART_TAB_LABEL, togglePin } from '../tabActions';
   import { menuBelowButton } from '../tabMenu';
   import { isStandby, type Tool, type HistoryEntry, type SessionRow } from '../api/types';
+  import { modelBadge, type TabModel } from '../../../../shared/tabModel';
+  import { modelFields, NO_MODEL_CHOICE } from '../modelChoice';
+  import { decideTwin, twinName } from '../twinTab';
   import { standbyFocus } from '../stores/standbyFocus.svelte';
 
   let { paneId }: { paneId: PaneId } = $props();
@@ -49,10 +53,13 @@
   let newProjectOpen = $state(false);
   /** Tool the project modal will create with — null means show tool picker. */
   let newProjectTool = $state<Tool | null>(null);
+  /** The model and effort picked in the 새 탭 menu for the tab being made. */
+  let newProjectChoice = $state<TabModel>(NO_MODEL_CHOICE);
 
   /** Folder picker (open existing folder as new tab). */
   let folderPickerOpen = $state(false);
   let folderPickerTool = $state<Tool | null>(null);
+  let folderPickerChoice = $state<TabModel>(NO_MODEL_CHOICE);
 
   /** The tab's right-click menu and the questions behind it (TabMenu). */
   let ctx = $state<{ sid: string; x: number; y: number } | null>(null);
@@ -105,21 +112,27 @@
    *   prior CLI conversation we want to pick up (Claude --continue, etc).
    *   False for fresh project folders that we just created.
    */
-  async function createTab(tool: Tool, name: string, cwd: string, resume = false): Promise<void> {
-    // Same CLI already open (or faded/suspended) on this folder → go to that
-    // tab instead of spawning a twin. Twins resumed the same conversation
-    // (--continue) and, once one was idle-suspended, showed up as the same
-    // tab twice — one live, one faded.
-    const existing = sessionsStore.sessions.find((s) => s.tool === tool && samePath(s.cwd, cwd));
-    if (existing) {
-      await goToExisting(existing);
-      return;
-    }
+  async function createTab(tool: Tool, name: string, cwd: string, resume = false, choice: TabModel = NO_MODEL_CHOICE): Promise<void> {
+    // Same CLI already open (or faded/suspended) on this folder: not a twin
+    // tab by default — twins resumed the same conversation (--continue) and,
+    // once one was idle-suspended, showed up as the same tab twice. claude
+    // asks (move there, or a new conversation in a tab of its own); the other
+    // CLIs move there. Not when a model or effort was picked for this one:
+    // that asks for a tab of its own, which must start a new conversation
+    // (see twinTab.ts decideTwin).
+    const d = decideTwin(sessionsStore.sessions, tool, cwd, resume, choice);
+    if (d.kind === 'go') { await goToExisting(d.twin); return; }
+    if (d.kind === 'ask') { twinAsk = { tool, name, cwd, twinId: d.twin.id, twinName: twinName(d.twin) }; return; }
+    await startTab(tool, name, cwd, d.resume, choice);
+  }
+
+  /** The tab itself: no twin check. */
+  async function startTab(tool: Tool, name: string, cwd: string, resume: boolean, choice: TabModel): Promise<void> {
     const { cols, rows } = paneDimensions();
     try {
       const id = await sessionsStore.create({
         tool, cwd, cols, rows, paneId, tabLabel: name, resume,
-        yoloMode: settingsStore.yoloMode,
+        yoloMode: settingsStore.yoloMode, ...modelFields(choice),
       });
       await historyStore.add(tool, name, cwd);
       layoutStore.setActive(paneId, id);
@@ -142,10 +155,30 @@
     }
   }
 
-  /** Windows paths: case-insensitive, either slash, no trailing separator. */
-  function samePath(a: string, b: string): boolean {
-    const norm = (p: string): string => p.replace(/[\\/]+/g, '\\').replace(/\\$/, '').toLowerCase();
-    return norm(a) === norm(b);
+  /** The window asking what to do with the tab that is already open (claude). */
+  let twinAsk = $state<{ tool: Tool; name: string; cwd: string; twinId: string; twinName: string } | null>(null);
+
+  async function onTwinGoTo(): Promise<void> {
+    const ask = twinAsk;
+    twinAsk = null;
+    if (!ask) return;
+    // Looked up again: it may have gone while the window was open — then it is
+    // a new tab like any other (and may meet another twin, or none).
+    const twin = sessionsStore.sessions.find((s) => s.id === ask.twinId);
+    try {
+      if (twin && (twin.status === 'running' || twin.status === 'orphaned')) await goToExisting(twin);
+      else await createTab(ask.tool, ask.name, ask.cwd, true);
+    } catch (err) { toastStore.show(`탭 생성 실패: ${err instanceof Error ? err.message : String(err)}`); }
+  }
+
+  /** 새 대화로 하나 더 열기: a tab of its own that does not resume (resume:false — the
+   *  folder's newest conversation is the open tab's). */
+  async function onTwinNew(): Promise<void> {
+    const ask = twinAsk;
+    twinAsk = null;
+    if (!ask) return;
+    try { await startTab(ask.tool, ask.name, ask.cwd, false, NO_MODEL_CHOICE); }
+    catch (err) { toastStore.show(`탭 생성 실패: ${err instanceof Error ? err.message : String(err)}`); }
   }
 
   async function goToExisting(s: SessionRow): Promise<void> {
@@ -176,33 +209,37 @@
 
   /** Opens NewProjectModal locked to a specific tool, OR the install guide
    *  if the tool is known to be missing. */
-  function onCreateNew(tool: Tool): void {
+  function onCreateNew(tool: Tool, choice: TabModel): void {
     if (!toolAvailabilityStore.isAvailable(tool)) {
       installMissingTool = tool;
       return;
     }
     newProjectTool = tool;
+    newProjectChoice = choice;
     newProjectOpen = true;
   }
 
   async function onNewProjectConfirm(tool: Tool, name: string): Promise<void> {
     newProjectOpen = false;
     newProjectTool = null;
+    const choice = newProjectChoice;
+    newProjectChoice = NO_MODEL_CHOICE;
     const base = settingsStore.dataPath ?? '.';
     const cwd = `${base.replace(/[\\/]+$/, '')}/${tool}/${name}`;
-    try { await createTab(tool, name, cwd); }
+    try { await createTab(tool, name, cwd, false, choice); }
     catch (err) { toastStore.show(`탭 생성 실패: ${err instanceof Error ? err.message : String(err)}`); }
   }
 
-  async function onPickRecent(tool: Tool, entry: HistoryEntry): Promise<void> {
+  async function onPickRecent(tool: Tool, entry: HistoryEntry, choice: TabModel): Promise<void> {
     // Recent picks reopen a previously-used folder, so resume prior history.
-    try { await createTab(tool, entry.name, entry.path, true); }
+    try { await createTab(tool, entry.name, entry.path, true, choice); }
     catch (err) { toastStore.show(`탭 생성 실패: ${err instanceof Error ? err.message : String(err)}`); }
   }
 
   /** "기존 폴더 열기" — opens the folder picker. */
-  function onOpenExisting(tool: Tool): void {
+  function onOpenExisting(tool: Tool, choice: TabModel = NO_MODEL_CHOICE): void {
     folderPickerTool = tool;
+    folderPickerChoice = choice;
     folderPickerOpen = true;
   }
 
@@ -217,11 +254,13 @@
   async function onFolderPickerConfirm(path: string): Promise<void> {
     folderPickerOpen = false;
     const tool = folderPickerTool;
+    const choice = folderPickerChoice;
     folderPickerTool = null;
+    folderPickerChoice = NO_MODEL_CHOICE;
     if (!tool) return;
     const name = basename(path) || path;
     // Existing folder → resume prior conversation if the CLI has one stored.
-    try { await createTab(tool, name, path, true); }
+    try { await createTab(tool, name, path, true, choice); }
     catch (err) { toastStore.show(`탭 생성 실패: ${err instanceof Error ? err.message : String(err)}`); }
   }
 
@@ -383,6 +422,7 @@
     <Tab
       tool={s.tool}
       label={s.tabLabel ?? s.tool}
+      badge={modelBadge(s)}
       active={s.id === activeSid}
       dragging={draggingId === s.id}
       orphaned={s.status === 'orphaned' && !isStandby(s)}
@@ -487,7 +527,7 @@
     initialTool={newProjectTool}
     lockTool={true}
     onConfirm={onNewProjectConfirm}
-    onCancel={() => { newProjectOpen = false; newProjectTool = null; }}
+    onCancel={() => { newProjectOpen = false; newProjectTool = null; newProjectChoice = NO_MODEL_CHOICE; }}
   />
 {/if}
 
@@ -495,7 +535,7 @@
   <FolderPickerModal
     initial={settingsStore.dataPath ?? undefined}
     onConfirm={onFolderPickerConfirm}
-    onCancel={() => { folderPickerOpen = false; folderPickerTool = null; }}
+    onCancel={() => { folderPickerOpen = false; folderPickerTool = null; folderPickerChoice = NO_MODEL_CHOICE; keyboardToTerminal(); }}
   />
 {/if}
 
@@ -503,6 +543,15 @@
   <ToolInstallModal
     tool={installMissingTool}
     onClose={() => { installMissingTool = null; }}
+  />
+{/if}
+
+{#if twinAsk}
+  <ExistingTabChoiceModal
+    name={twinAsk.twinName}
+    onGoTo={() => void onTwinGoTo()}
+    onNew={() => void onTwinNew()}
+    onCancel={() => { twinAsk = null; keyboardToTerminal(); }}
   />
 {/if}
 

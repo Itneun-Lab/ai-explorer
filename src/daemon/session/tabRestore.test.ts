@@ -5,7 +5,7 @@ import type { SessionRow } from '../types/session.js';
 const row = (over: Partial<SessionRow>): SessionRow => ({
   id: 'old', tool: 'claude', cwd: 'C:\\work', command: null, profile: null, paneId: 'pane-left',
   tabLabel: 'tab', cliSessionId: null, status: 'orphaned', exitCode: null, createdAt: 1, lastSeenAt: 5,
-  closedAt: null, pinnedAt: 7, groupId: null, groupSlot: null, standbyAt: null, tabOrder: 2, tabNote: 'note',
+  closedAt: null, pinnedAt: 7, groupId: null, groupSlot: null, standbyAt: null, tabOrder: 2, tabNote: 'note', model: null, effort: null,
   ...over,
 });
 
@@ -95,5 +95,63 @@ describe('TabRestorer: what happens after the new tab is up', () => {
     const { restorer, host } = setup('orphaned');
     (host.create as ReturnType<typeof vi.fn>).mockImplementation(() => { throw new Error('spawn failed'); });
     expect(() => restorer.acceptRestore('old', dim)).toThrow('spawn failed');
+  });
+});
+
+describe('TabRestorer: the tab\'s model and effort', () => {
+  const withModel = (status: SessionRow['status']) => {
+    const s = setup(status);
+    const old = s.host.store.getSession('old') as SessionRow;
+    old.model = 'opus';
+    old.effort = 'high';
+    return s;
+  };
+  const created = (host: TabRestoreHost) => (host.create as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
+
+  it('restore, restart and reopen pass the old row\'s values to the new request', () => {
+    const a = withModel('orphaned');
+    a.restorer.acceptRestore('old', dim);
+    expect(created(a.host)).toMatchObject({ model: 'opus', effort: 'high' });
+    const b = withModel('running');
+    b.restorer.restart('old', dim);
+    expect(created(b.host)).toMatchObject({ model: 'opus', effort: 'high' });
+    const c = withModel('exited');
+    c.restorer.reopenExited('old', dim, 'client');
+    expect(created(c.host)).toMatchObject({ model: 'opus', effort: 'high' });
+  });
+
+  it('a restart override replaces both values for the new request, null included, and the old row is untouched', () => {
+    const a = withModel('running');
+    a.restorer.restart('old', dim, 'client', { model: 'sonnet', effort: null });
+    expect(created(a.host)).toMatchObject({ model: 'sonnet', effort: null });
+    const old = a.host.store.getSession('old') as SessionRow;
+    expect(old).toMatchObject({ model: 'opus', effort: 'high' });
+    const b = withModel('running');
+    b.restorer.restart('old', dim, 'client', { model: null, effort: null });
+    expect(created(b.host)).toMatchObject({ model: null, effort: null });
+  });
+
+  it('a restart asked again for a tab already replaced: no new tab; the new tab is the answer only if it runs the override', () => {
+    // The stand-in new row runs on the CLI default (null, null).
+    const t = withModel('running');
+    expect(t.restorer.restart('old', dim, 'client', { model: null, effort: null })).toBe('new');
+    expect(t.restorer.restart('old', dim, 'client', { model: null, effort: null })).toBe('new');
+    expect(t.restorer.restart('old', dim)).toBe('new');
+    expect(t.restorer.restart('old', dim, 'client', { model: 'sonnet', effort: null })).toBeNull();
+    expect(t.restorer.restart('old', dim, 'client', { model: null, effort: 'low' })).toBeNull();
+    expect(t.host.create).toHaveBeenCalledTimes(1);
+    expect(t.restorer.liveReplacement('old')).toBe('new');
+  });
+
+  it('the three paths still differ where they did: slot, conversation, yolo', () => {
+    const a = withModel('orphaned');
+    a.restorer.acceptRestore('old', { ...dim, yoloMode: true });
+    expect(created(a.host)).toMatchObject({ groupId: null, groupSlot: null, yoloMode: true, conversationId: null, resume: true });
+    const c = withModel('exited');
+    c.restorer.reopenExited('old', dim, 'client');
+    const req = created(c.host);
+    expect(req).toMatchObject({ conversationId: 'c1', resume: true });
+    expect(req).not.toHaveProperty('groupId');
+    expect(req).not.toHaveProperty('yoloMode');
   });
 });

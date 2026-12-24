@@ -98,6 +98,16 @@ describe('ConversationTracker — claude', () => {
     expect(store.getSession('t1')?.cliSessionId).toBe(A);
   });
 
+  it('the same stop told again (its background work is over) is not followed again', async () => {
+    tab('t1', 'claude', A);
+    claudeRecord(A, DURING);
+    await ran('t1');
+    claudeRecord(B, DURING);
+    await ran('t1');
+    expect(store.getSession('t1')?.cliSessionId).toBe(A);
+    expect(changed).toEqual([]);
+  });
+
   it('two unclaimed records written during the run: unsure, the id is cleared', async () => {
     tab('t1', 'claude', A);
     claudeRecord(A, BEFORE);

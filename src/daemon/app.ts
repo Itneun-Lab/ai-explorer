@@ -178,9 +178,10 @@ export async function startDaemon(opts: DaemonStartOptions = {}): Promise<Daemon
     idGen: () => `sess-${Date.now()}-${++idCounter}`,
     // Read live: the settings route Object.assigns into `config`, so a saved
     // CLI 설정 applies to the next tab without a restart.
-    cliFlags: (tool) => effectiveCliFlags(
+    cliFlags: (tool, tab) => effectiveCliFlags(
       tool, config.cliOptions, config.yoloMode, () => ensureKoreanAssets(root),
       (t) => cliSignals.forTool(t)?.flags ?? null,
+      tab,
     ),
     signalHub,
     signalEnv: (tool) => cliSignals.forTool(tool)?.env ?? null,

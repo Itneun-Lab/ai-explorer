@@ -206,6 +206,37 @@ describe('SessionManager — conversation ids (대기 전환)', () => {
     } finally { t.close(); }
   });
 
+  it('claudeNewConversation: a second claude tab on a folder is safe only when the new tab gets an id of its own', () => {
+    const ok = setup();
+    const old = setup({ canName: false });
+    const own = setup({ extraFlags: '--model x -c' });
+    const unaware = setup({ noConversations: true });
+    try {
+      expect(ok.sm.claudeNewConversation()).toEqual({ available: true, reason: null });
+      expect(old.sm.claudeNewConversation()).toEqual({ available: false, reason: 'version' });
+      expect(own.sm.claudeNewConversation()).toEqual({ available: false, reason: 'own-flags' });
+      expect(unaware.sm.claudeNewConversation()).toEqual({ available: false, reason: 'version' });
+      // "available" is what a new tab really does (planConversation): an id of its own.
+      ok.sm.create({ tool: 'claude', cwd: ok.cwd, cols: 80, rows: 24 });
+      expect(ok.lines[0]).toBe(`claude --session-id ${V}`);
+    } finally { ok.close(); old.close(); own.close(); unaware.close(); }
+  });
+
+  it('claudeNewConversation: a gate that throws is "not available", not an error', () => {
+    const t = setup();
+    try {
+      const sm = new SessionManager({
+        store: t.store,
+        makePtyManager: (hooks) => new PtyManager(() => fakePty(), hooks),
+        eventRoot: join(root, 'sessions'),
+        now: () => 1000,
+        idGen: () => 'x1',
+        conversations: { claudeCanName: () => { throw new Error('boom'); }, claudeRecord: () => 'present', newId: () => V },
+      });
+      expect(sm.claudeNewConversation()).toEqual({ available: false, reason: 'version' });
+    } finally { t.close(); }
+  });
+
   it('conversationOf: the id a reopen would start on, none when the user’s claude flags pick the conversation', () => {
     const t = setup();
     const f = setup({ extraFlags: '--model x --continue' });

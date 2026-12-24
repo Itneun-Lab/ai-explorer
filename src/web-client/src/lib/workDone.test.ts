@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  formatDuration, handleWorkChange, noticeTitle, routeNotificationClick, SCHEDULE_NOTICE_TAG, WorkNotifier, WORK_NOTIFY_THROTTLE_MS, workNotice,
+  formatDuration, handleWorkChange, isTabOnScreen, noticeTitle, routeNotificationClick, SCHEDULE_NOTICE_TAG, WorkNotifier, WORK_NOTIFY_THROTTLE_MS, workNotice,
 } from './workDone';
+import { unfinishedMark } from './backgroundText';
 import { workStateStore } from './stores/workStateStore.svelte';
 import type { SessionRow, WorkInfo } from './api/types';
 
@@ -126,5 +127,54 @@ describe('handleWorkChange', () => {
     handleWorkChange({ id: 'a', prev: null, next: { state: 'idle', since: 1 } }, { inView: () => false, notifyEnabled: true, notify });
     handleWorkChange({ id: 'a', prev: null, next: null }, { inView: () => false, notifyEnabled: true, notify });
     expect(notify).not.toHaveBeenCalled();
+  });
+});
+
+describe('isTabOnScreen', () => {
+  /** jsdom lays nothing out: offsetParent is always null there. */
+  function term(id: string, laidOut: boolean, covered = false): HTMLElement {
+    const cell = document.createElement('div');
+    if (covered) cell.setAttribute('data-covered', '');
+    const el = document.createElement('div');
+    el.dataset.termSid = id;
+    Object.defineProperty(el, 'offsetParent', { get: () => (laidOut ? document.body : null) });
+    cell.appendChild(el);
+    document.body.appendChild(cell);
+    return cell;
+  }
+  beforeEach(() => { document.body.innerHTML = ''; });
+
+  it('a laid-out terminal is on screen; a display:none one is not', () => {
+    term('a', true);
+    term('b', false);
+    expect(isTabOnScreen('a')).toBe(true);
+    expect(isTabOnScreen('b')).toBe(false);
+    expect(isTabOnScreen('c')).toBe(false);
+  });
+
+  it('a 세로탭 slot dimmed under a maximized one is not on screen', () => {
+    term('a', true, true);
+    expect(isTabOnScreen('a')).toBe(false);
+  });
+});
+
+describe('an unfinished claude stop', () => {
+  const left: WorkInfo = { state: 'done', since: 5, runMs: 4000, background: 1, unfinished: true };
+  const env = (notify: () => void, inView = false) => ({ inView: () => inView, notifyEnabled: true, notify });
+
+  it('makes no mark and no notice, but the ring at once; the finish makes both', () => {
+    workStateStore.apply({ full: true, items: [] });
+    const notify = vi.fn();
+    for (const c of workStateStore.apply({ items: [{ id: 'a', ...left }] })) handleWorkChange(c, env(notify));
+    expect(workStateStore.mark('a')).toBeNull();
+    expect(notify).not.toHaveBeenCalled();
+    expect(unfinishedMark(workStateStore.get('a'))).toEqual({ names: [], shells: 1 });
+
+    const finished: WorkInfo = { state: 'done', since: 5, runMs: 4000 };
+    for (const c of workStateStore.apply({ items: [{ id: 'a', ...finished }] })) handleWorkChange(c, env(notify));
+    expect(workStateStore.mark('a')).toBe('done');
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith('a', finished, false);
+    expect(unfinishedMark(workStateStore.get('a'))).toBeNull();
   });
 });

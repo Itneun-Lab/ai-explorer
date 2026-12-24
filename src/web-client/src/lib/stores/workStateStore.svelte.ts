@@ -63,7 +63,7 @@ export class WorkStateStore {
   /** Tabs that lose something if the app closes now: at work (also in the
    *  background), or waiting for the user's answer. */
   get busyCount(): number {
-    return Object.values(this.states).filter((w) => w.state === 'working' || w.state === 'input' || !!w.background).length;
+    return Object.values(this.states).filter((w) => w.state === 'working' || w.state === 'input' || !!w.background || !!w.unfinished).length;
   }
 
   mark(id: string): WorkMark {

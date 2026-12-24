@@ -5,15 +5,19 @@
   import { toolAvailabilityStore } from '../stores/toolAvailabilityStore.svelte';
   import type { Tool, HistoryEntry } from '../api/types';
   import { onEscRelease } from '../escRelease';
+  import { isModelTool, modelBadge, type TabModel } from '../../../../shared/tabModel';
+  import { NO_MODEL_CHOICE } from '../modelChoice';
+  import ModelPickerModal from './ModelPickerModal.svelte';
 
   let { paneTool, onCreateNew, onPickRecent, onOpenExisting, onClose, onEscape }:
     { /** Tool assigned to this pane via settings, or null for unassigned/free mode. */
       paneTool: Tool | null;
-      /** Open the project-name input for the given tool. */
-      onCreateNew: (tool: Tool) => void;
-      onPickRecent: (tool: Tool, entry: HistoryEntry) => void;
+      /** Open the project-name input for the given tool. `choice`: the model
+       *  and effort picked for the tab (nothing picked = the CLI's defaults). */
+      onCreateNew: (tool: Tool, choice: TabModel) => void;
+      onPickRecent: (tool: Tool, entry: HistoryEntry, choice: TabModel) => void;
       /** Open a folder picker and create a tab using the picked folder as cwd. */
-      onOpenExisting: (tool: Tool) => void;
+      onOpenExisting: (tool: Tool, choice: TabModel) => void;
       onClose: () => void;
       /** Closed with Esc: hand the keyboard back (once Esc is released). */
       onEscape?: (() => void) | undefined; } = $props();
@@ -43,6 +47,13 @@
 
   const recents = $derived(historyStore.byTool(menuTool));
 
+  // 모델: the model and effort of the tab this menu opens — this opening only
+  // (the menu closed, the next one starts on the CLI's defaults) and only for
+  // the CLI shown (switching the CLI tab clears it).
+  let choice = $state<TabModel>(NO_MODEL_CHOICE);
+  let pickerOpen = $state(false);
+  let modelBtn: HTMLButtonElement | undefined = $state(undefined);
+
   // Quick filter over the recent list: every space-separated word must
   // appear in the name or path (case-insensitive). Kept across CLI tabs so
   // the same search can be checked per CLI.
@@ -62,19 +73,27 @@
       e.preventDefault(); e.stopPropagation(); filter = '';
     } else if (e.key === 'Enter') {
       const first = shown[0];
-      if (first) { e.preventDefault(); onPickRecent(first.tool, first); onClose(); }
+      if (first) { e.preventDefault(); onPickRecent(first.tool, first, choice); onClose(); }
     }
   }
 
-  function onWindowClick(): void { onClose(); }
+  // While the model window is open the menu stays as it is: its clicks and its
+  // Esc are the window's own (it closes itself; this only guards).
+  function onWindowClick(): void { if (!pickerOpen) onClose(); }
   function onKey(e: KeyboardEvent): void {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || pickerOpen) return;
     onClose();
     if (onEscape) onEscRelease(onEscape);
   }
 
   function pickTab(tool: Tool): void {
+    if (tool !== pickedTool) choice = NO_MODEL_CHOICE;
     pickedTool = tool;
+  }
+
+  function closePicker(): void {
+    pickerOpen = false;
+    queueMicrotask(() => modelBtn?.focus());
   }
 
   async function removeRecent(entry: HistoryEntry, ev: MouseEvent): Promise<void> {
@@ -114,11 +133,17 @@
     </div>
   {/if}
 
-  <button class="new-btn" onclick={() => { onCreateNew(menuTool); onClose(); }}>
+  {#if isModelTool(menuTool)}
+    <button bind:this={modelBtn} class="model-btn" onclick={() => (pickerOpen = true)} title="이 탭의 모델과 effort 고르기">
+      모델: {modelBadge(choice) ?? '기본'} ▾
+    </button>
+  {/if}
+
+  <button class="new-btn" onclick={() => { onCreateNew(menuTool, choice); onClose(); }}>
     <span class="dot" style:background={TOOL_COLORS[menuTool]}></span>
     ＋ 새 프로젝트…
   </button>
-  <button class="open-btn" onclick={() => { onOpenExisting(menuTool); onClose(); }}>
+  <button class="open-btn" onclick={() => { onOpenExisting(menuTool, choice); onClose(); }}>
     <span class="folder-icon" aria-hidden="true">📁</span>
     기존 폴더 열기…
   </button>
@@ -145,7 +170,7 @@
     {:else}
       {#each shown as entry (entry.path)}
         <div class="recent-row">
-          <button class="recent" onclick={() => { onPickRecent(entry.tool, entry); onClose(); }} title={entry.path}>
+          <button class="recent" onclick={() => { onPickRecent(entry.tool, entry, choice); onClose(); }} title={entry.path}>
             <span class="recent-name">{entry.name}</span>
             <span class="recent-path">{entry.path}</span>
           </button>
@@ -155,6 +180,16 @@
     {/if}
   </div>
 </div>
+
+{#if pickerOpen}
+  <ModelPickerModal
+    tool={menuTool}
+    current={choice}
+    mode="new"
+    onApply={(tm) => { choice = tm; closePicker(); }}
+    onClose={closePicker}
+  />
+{/if}
 
 <style>
   .menu {
@@ -202,6 +237,14 @@
   }
   .new-btn:hover { background: rgba(64, 128, 255, 0.12); }
   .new-btn .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+
+  .model-btn {
+    background: transparent; border: 0; border-bottom: 1px solid #3a3a3a;
+    color: #ccc; text-align: left; padding: 7px 14px;
+    cursor: pointer; font-size: 0.82rem;
+    flex-shrink: 0;
+  }
+  .model-btn:hover { background: #353535; color: white; }
 
   .open-btn {
     background: transparent; border: 0; border-bottom: 1px solid #3a3a3a;

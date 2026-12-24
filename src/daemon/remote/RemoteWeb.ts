@@ -178,7 +178,7 @@ export class RemoteWeb {
   private offs: (() => void)[] = [];
   private timer: NodeJS.Timeout | null = null;
   /** Last (state, since) heard per tab: only a change is news. */
-  private readonly lastWork = new Map<string, { state: WorkState; since: number }>();
+  private readonly lastWork = new Map<string, { state: WorkState; since: number; unfinished: boolean }>();
   /** Each tab's latest work time, kept after the tracker forgets the tab (standby). */
   private readonly workedAt = new Map<string, number>();
   /** The since of each tab's latest mark: the notice is still due while the tab is in that very state. */
@@ -532,7 +532,7 @@ export class RemoteWeb {
       for (const row of sm.list()) {
         if (row.status !== 'running') continue;
         const w = sm.workInfo(row.id);
-        if (w) this.lastWork.set(row.id, { state: w.state, since: w.since });
+        if (w) this.lastWork.set(row.id, { state: w.state, since: w.since, unfinished: w.unfinished === true });
         const at = w ? workAtOf(w) : null;
         if (at !== null) this.workedAt.set(row.id, at);
       }
@@ -602,8 +602,11 @@ export class RemoteWeb {
       const at = workAtOf(info);
       if (at !== null) this.workedAt.set(id, at);
       const prev = this.lastWork.get(id);
-      this.lastWork.set(id, { state: info.state, since: info.since });
-      if (prev && prev.state === info.state && prev.since === info.since) return;
+      const unfinished = info.unfinished === true;
+      this.lastWork.set(id, { state: info.state, since: info.since, unfinished });
+      if (prev && prev.state === info.state && prev.since === info.since && prev.unfinished === unfinished) return;
+      // What claude started still runs: the finish is told later.
+      if (unfinished) return;
       if (info.state !== 'done' && info.state !== 'input') return;
       const row = this.deps.sm.get(id);
       if (!row) return;

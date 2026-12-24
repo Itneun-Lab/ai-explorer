@@ -174,6 +174,21 @@ export class SessionsStore {
     return newId;
   }
 
+  /**
+   * 모델 바꾸기. A running tab is restarted on its conversation: the new id
+   * is returned and its row takes the old one's place, as in restart. A tab
+   * with no process only has the values saved and keeps its id.
+   */
+  async setModel(
+    id: string,
+    body: { model: string | null; effort: string | null; cols: number; rows: number },
+  ): Promise<string> {
+    const spot = this.spotOf(id);
+    const { id: newId } = await this.client.setTabModel(id, body);
+    await this.refreshPlacing(newId, spot);
+    return newId;
+  }
+
   async rename(id: string, label: string): Promise<void> {
     await this.client.renameSession(id, label);
     this.sessions = this.sessions.map((s) => (s.id === id ? { ...s, tabLabel: label } : s));

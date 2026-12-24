@@ -29,6 +29,11 @@
  *    `tool_confirmation_pending` the prompts.
  * A tab that has never signalled is judged exactly as before.
  *
+ * A claude stop with shells or agents still running is `unfinished` (servers
+ * aside, see the `shellsRun` dep): claude takes the work up again when they
+ * return, and its next stop is the finish, however short that run was. When
+ * they end without that, BackgroundMonitor calls finish().
+ *
  * Memory only. The daemon broadcasts changes (gateway) and, later, the mobile
  * link and the standby timer listen to the same onChange.
  */
@@ -42,6 +47,9 @@ export interface WorkStateDeps {
   now: () => number;
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (handle: unknown) => void;
+  /** claude reported `shells` background shells at its stop: does one of them
+   *  still do work (not a server, which never ends by itself)? */
+  shellsRun: (sid: string, shells: number) => boolean;
 }
 
 export const SETTLE_MS = 2000;
@@ -151,6 +159,10 @@ interface Track {
   interruptAt: number;
   /** agy: commands running (`task_count`, absent = none). */
   agyTasks: number;
+  /** An unfinished stop was reported and its finish not yet: the next stop
+   *  is news even when its run was short. Kept through an Esc: the shell it
+   *  waits for still runs then. */
+  owed: boolean;
 }
 
 export class WorkStateTracker {
@@ -176,6 +188,7 @@ export class WorkStateTracker {
       inputCueAt: -Infinity, backgroundAt: -Infinity, backgroundCount: 0, agentsAt: -Infinity, agentsCount: 0,
       cueTail: '', cueTailAt: -Infinity,
       signalled: false, permissionAt: -Infinity, stopSigAt: -Infinity, notifyAt: -Infinity, interruptAt: -Infinity, agyTasks: 0,
+      owed: false,
     });
     this.emit(sid, { ...info });
   }
@@ -209,6 +222,33 @@ export class WorkStateTracker {
   agyTaskCount(sid: string): number {
     const t = this.tracks.get(sid);
     return t?.tool === 'agy' ? t.agyTasks : 0;
+  }
+
+  /** What an unfinished stop waited for is over (`left`: servers still run):
+   *  it is the finish now. Nothing when the tab has moved on since. */
+  finish(sid: string, since: number, left: boolean): void {
+    const t = this.tracks.get(sid);
+    if (!t || t.spinning || t.info.state !== 'done' || t.info.since !== since || !t.info.unfinished) return;
+    const { unfinished: _u, background, agents: _a, ...rest } = t.info;
+    t.owed = false;
+    this.set(sid, t, { ...rest, ...(left && background ? { background } : {}) });
+  }
+
+  /** A stop that ended a reply: marked unfinished while its shells or agents
+   *  run. codex isn't: it doesn't say so at its stop. */
+  private setDone(sid: string, t: Track, info: WorkInfo): void {
+    const runs = t.tool === 'claude' && ((info.agents ?? 0) > 0 || this.shellsRun(sid, info.background ?? 0));
+    t.owed = runs;
+    this.set(sid, t, runs ? { ...info, unfinished: true } : info);
+  }
+
+  /** Reading processes may fail; the stop must be told all the same. */
+  private shellsRun(sid: string, shells: number): boolean {
+    if (shells === 0) return false;
+    try { return this.deps.shellsRun(sid, shells); } catch (err) {
+      console.error(`[WorkState] sid=${sid} background shells unread:`, err);
+      return false;
+    }
   }
 
   /** Feed one output chunk. */
@@ -369,7 +409,7 @@ export class WorkStateTracker {
       return;
     }
     const agents = this.agentsAtStop(t, countsFrom);
-    if (runMs < MIN_RUN_MS) {
+    if (runMs < MIN_RUN_MS && !t.owed) {
       // Not work, but the run is reported: a quick answer still writes the
       // conversation (the conversation tracker follows it). Agents still
       // running are kept (a short turn after one of them returned).
@@ -379,7 +419,7 @@ export class WorkStateTracker {
     const info: WorkInfo = { state: 'done', since: stopAt, runMs };
     if (t.backgroundAt >= countsFrom && t.backgroundCount > 0) info.background = t.backgroundCount;
     if (agents > 0) info.agents = agents;
-    this.set(sid, t, info);
+    this.setDone(sid, t, info);
   }
 
   /** claude's background agents said at this stop (none for codex). Whether
@@ -436,7 +476,7 @@ export class WorkStateTracker {
       const info: WorkInfo = { state: 'done', since: t.info.since, runMs: t.info.runMs! };
       if (bg.shells > 0) info.background = bg.shells;
       if (bg.agents > 0) info.agents = bg.agents;
-      this.set(sid, t, info);
+      this.setDone(sid, t, info);
     }
   }
 
@@ -481,7 +521,7 @@ export class WorkStateTracker {
       t.inputCueAt = now;
       // A prompt drawn just after the stop was settled: done → input.
       if (t.info.state === 'done' && now - t.info.since <= LATE_INPUT_MS) {
-        const { background: _b, agents: _a, ...rest } = t.info;
+        const { background: _b, agents: _a, unfinished: _u, ...rest } = t.info;
         this.set(sid, t, { ...rest, state: 'input' });
       }
     }
@@ -510,7 +550,8 @@ export class WorkStateTracker {
     // The agent count alone changing is no news: the client takes every
     // done as a new stop (✓ again, another notification). The background
     // mark reads the count by polling (BackgroundMonitor).
-    if (prev.state === info.state && prev.since === info.since && prev.background === info.background) return;
+    if (prev.state === info.state && prev.since === info.since && prev.background === info.background
+      && prev.unfinished === info.unfinished) return;
     this.emit(sid, { ...info });
   }
 
@@ -539,6 +580,7 @@ export function backgroundOf(data: Record<string, unknown>): { shells: number; a
 }
 
 const realDeps: WorkStateDeps = {
+  shellsRun: () => false,
   now: () => Date.now(),
   setTimer: (fn, ms) => {
     const h = setTimeout(fn, ms);

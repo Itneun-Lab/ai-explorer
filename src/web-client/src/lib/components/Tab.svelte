@@ -6,10 +6,14 @@
   import { tabInfoStore } from '../stores/tabInfoStore.svelte';
   import { tabTooltip } from '../tabInfoText';
 
-  let { tool, label, active, dragging = false, orphaned = false, standby = false, loading = false,
+  let { tool, label, active, badge = null, dragging = false, orphaned = false, standby = false, loading = false,
         activity = false, pinned = false, workSid, infoSid, infoCliId,
         onActivate, onClose, onTogglePin, onRename, onContextMenu, onDragStart, onDragEnd }:
-    { tool: Tool; label: string; active: boolean; dragging?: boolean;
+    { tool: Tool; label: string; active: boolean;
+      /** The tab's model and effort in a few letters (`opus·high`, modelBadge);
+       *  null = it runs on the CLI's defaults: nothing is shown. */
+      badge?: string | null | undefined;
+      dragging?: boolean;
       orphaned?: boolean;
       /** 대기: the app put it to rest. Not faded; a small mark instead. */
       standby?: boolean;
@@ -89,7 +93,8 @@
   {#if editing}
     <input bind:this={inputEl} bind:value={draft} onkeydown={onKey} onblur={commit} onclick={(e) => e.stopPropagation()} />
   {:else}
-    <span class="label">{label}</span>
+    <span class="label" class:has-badge={!!badge}>{label}</span>
+    {#if badge}<span class="model-badge" title={`모델: ${badge}`}>{badge}</span>{/if}
   {/if}
   {#if standby}<span class="standby-mark" aria-label="대기">대기</span>
   {:else if workSid}<WorkMark sid={workSid} color={TOOL_COLORS[tool]} />{/if}
@@ -169,6 +174,15 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* 모델·effort: small and grey after the name; a long one is cut with … so
+     the name keeps room (.label.has-badge never shrinks below 3em). */
+  .label.has-badge { min-width: 3em; flex: 0 1 auto; }
+  .model-badge {
+    flex: 0 1 auto; min-width: 0; max-width: 9em; margin: 0 auto 0 5px; /* the free space goes after it, as it went after the name */
+    font-size: 0.68rem; color: #8a8a8a;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .tab.active .model-badge { color: #9aa7b8; }
   input { background: #1e1e1e; border: 1px solid #4080ff; color: #fff;
           padding: 0 4px; font-size: 0.9rem; min-width: 60px; flex: 1; }
   /* Unseen-output dot. Sits between the label and ×; gentle pulse so it

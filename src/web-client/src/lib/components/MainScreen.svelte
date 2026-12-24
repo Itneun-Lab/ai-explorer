@@ -33,6 +33,8 @@
   import { tabNoteStore } from '../stores/tabNoteStore.svelte';
   import TabInfoModal from './TabInfoModal.svelte';
   import { tabInfoStore } from '../stores/tabInfoStore.svelte';
+  import OpenLinkModal from './OpenLinkModal.svelte';
+  import { linkPromptStore } from '../stores/linkPromptStore.svelte';
   import { storageStore } from '../stores/storageStore.svelte';
   import { backgroundStore } from '../stores/backgroundStore.svelte';
   import { contextStore } from '../stores/contextStore.svelte';
@@ -473,6 +475,7 @@
   {#if showAbout}<AboutModal onClose={() => (showAbout = false)} />{/if}
   {#if tabNoteStore.sid}{#key tabNoteStore.sid}<TabNoteModal />{/key}{/if}
   {#if tabInfoStore.sid}{#key tabInfoStore.sid}<TabInfoModal />{/key}{/if}
+  {#if linkPromptStore.pending}{#key linkPromptStore.pending}<OpenLinkModal />{/key}{/if}
 {/if}
 
 <Toast />

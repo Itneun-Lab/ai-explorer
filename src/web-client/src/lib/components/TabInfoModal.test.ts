@@ -3,8 +3,9 @@ import { flushSync, mount, unmount } from 'svelte';
 import TabInfoModal from './TabInfoModal.svelte';
 import { HttpClient, HttpError } from '../api/httpClient';
 import { tabInfoStore } from '../stores/tabInfoStore.svelte';
+import { sessionsStore } from '../stores/sessionsStore.svelte';
 import { toastStore } from '../stores/toastStore.svelte';
-import type { TabInfo } from '../api/types';
+import type { SessionRow, TabInfo } from '../api/types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let mounted: Record<string, any> | null = null;
@@ -168,5 +169,42 @@ describe('TabInfoModal', () => {
     await settle();
     expect(document.querySelector('h3')!.textContent).toBe('탭 정보 — Antigravity');
     expect(document.querySelector('[role="dialog"]')!.getAttribute('aria-label')).toBe('탭 정보 — Antigravity');
+  });
+});
+
+describe('TabInfoModal — 모델·effort', () => {
+  const valueOf = (label: string): string | undefined => {
+    const labels = [...document.querySelectorAll('.rows .label')];
+    const at = labels.findIndex((l) => l.textContent === label);
+    return at < 0 ? undefined : document.querySelectorAll('.rows .value .text')[at]?.textContent ?? undefined;
+  };
+
+  it('shows the model and effort of the tab’s row', async () => {
+    sessionsStore.sessions = [{ id: 's-7', tool: 'claude', model: 'opus', effort: 'high' } as unknown as SessionRow];
+    vi.spyOn(HttpClient.prototype, 'getTabInfo').mockResolvedValue(info);
+    open();
+    await settle();
+    expect(valueOf('모델')).toBe('opus');
+    expect(valueOf('effort')).toBe('high');
+    sessionsStore.sessions = [];
+  });
+
+  it('a tab with none says CLI 기본값', async () => {
+    sessionsStore.sessions = [{ id: 's-7', tool: 'claude', model: null, effort: null } as unknown as SessionRow];
+    vi.spyOn(HttpClient.prototype, 'getTabInfo').mockResolvedValue(info);
+    open();
+    await settle();
+    expect(valueOf('모델')).toBe('CLI 기본값');
+    expect(valueOf('effort')).toBe('CLI 기본값');
+    sessionsStore.sessions = [];
+  });
+
+  it('a row from before the columns existed (no model, no effort) reads CLI 기본값 too', async () => {
+    sessionsStore.sessions = [{ id: 's-7', tool: 'claude' } as unknown as SessionRow];
+    vi.spyOn(HttpClient.prototype, 'getTabInfo').mockResolvedValue(info);
+    open();
+    await settle();
+    expect(valueOf('모델')).toBe('CLI 기본값');
+    sessionsStore.sessions = [];
   });
 });

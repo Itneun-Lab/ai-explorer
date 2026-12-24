@@ -36,6 +36,9 @@ export interface NewSession {
   /** Place in the tab bar to take (a reopened tab keeps the old row's).
    *  Absent = after every other tab. */
   tabOrder?: number | null;
+  /** The tab's model and effort (shared/tabModel.ts); absent = the CLI's default. */
+  model?: string | null;
+  effort?: string | null;
 }
 
 export interface PaneRow {

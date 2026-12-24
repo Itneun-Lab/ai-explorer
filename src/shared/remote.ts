@@ -4,7 +4,8 @@
  * running code.
  */
 
-export type RemoteTabState = 'working' | 'done' | 'input' | 'idle' | 'starting' | 'standby' | 'closed' | 'exited';
+/** background: claude's reply ended, but what it started still runs. */
+export type RemoteTabState = 'working' | 'background' | 'done' | 'input' | 'idle' | 'starting' | 'standby' | 'closed' | 'exited';
 
 export interface RemoteTab {
   id: string;

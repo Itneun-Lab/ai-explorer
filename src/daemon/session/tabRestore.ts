@@ -1,4 +1,5 @@
 import { normalize } from 'node:path';
+import type { TabModel } from '../../shared/tabModel.js';
 import type { MetadataStore } from '../store/MetadataStore.js';
 import type { Clock, SessionRow } from '../types/session.js';
 import { planConversation } from './conversationPlan.js';
@@ -80,7 +81,7 @@ export class TabRestorer {
    *  replacements), or null. A reopen asked twice — the client and a tab
    *  schedule at once — then lands on the same tab instead of failing or
    *  opening a second one. */
-  private liveReplacement(oldId: string): string | null {
+  liveReplacement(oldId: string): string | null {
     let id = oldId;
     for (let hops = 0; hops < 10; hops++) {
       const next = this.replacedBy.get(id);
@@ -92,6 +93,16 @@ export class TabRestorer {
       return this.host.store.getSession(id)?.status === 'running' ? id : null;
     } catch {
       return null;
+    }
+  }
+
+  /** Whether the row `id` has this model and effort. */
+  private runsOn(id: string, m: TabModel): boolean {
+    try {
+      const row = this.host.store.getSession(id);
+      return row?.model === m.model && row?.effort === m.effort;
+    } catch {
+      return false;
     }
   }
 
@@ -117,25 +128,10 @@ export class TabRestorer {
 
   private restoreRow(old: SessionRow, dim: TabDim, strict: boolean): string {
     const oldId = old.id;
-    const req: CreateRequest = {
-      tool: old.tool,
-      cwd: old.cwd,
-      cols: dim.cols,
-      rows: dim.rows,
-      // Resume the tab's own conversation when its id is known (planConversation),
-      // else the newest one in this cwd — claude --continue, codex resume --last.
-      resume: true,
-      conversationId: old.cliSessionId,
-      // The restored tab is the same tab to the user — same 세로탭 slot.
-      groupId: old.groupId,
-      groupSlot: old.groupSlot,
-    };
-    if (strict) req.strictConversation = true;
-    if (old.paneId !== null) req.paneId = old.paneId;
-    if (old.tabLabel !== null) req.tabLabel = old.tabLabel;
-    if (old.command !== null) req.command = old.command;
-    if (old.profile !== null) req.profile = old.profile;
-    if (dim.yoloMode !== undefined) req.yoloMode = dim.yoloMode;
+    // Resume the tab's own conversation when its id is known (planConversation),
+    // else the newest one in this cwd — claude --continue, codex resume --last.
+    // The restored tab is the same tab to the user — same 세로탭 slot.
+    const req = this.replacementRequest(old, dim, { conversationId: old.cliSessionId, sameSlot: true, strict });
     // The same tab to the user: same place in the tab bar.
     const newId = this.host.create(req, { tabOrder: old.tabOrder });
     // Preserve the orphan's last_seen_at on the restored row. Without this,
@@ -150,36 +146,26 @@ export class TabRestorer {
     return newId;
   }
 
-  restart(oldId: string, dim: TabDim, origin: ReplaceOrigin = 'client'): string | null {
+  /** `override`: the model and effort the NEW tab starts with (모델 바꾸기);
+   *  the old row keeps its own, so a restart that is refused or fails leaves
+   *  the tab as it was. Null also when `oldId` was already replaced by a tab
+   *  that runs other values than `override`: that answer would say the values
+   *  were applied (the caller tells it apart by liveReplacement). */
+  restart(oldId: string, dim: TabDim, origin: ReplaceOrigin = 'client', override?: TabModel): string | null {
     const live = this.liveReplacement(oldId);
-    if (live) return live;
+    if (live) return !override || this.runsOn(live, override) ? live : null;
     const old = this.host.store.getSession(oldId);
     if (!old || old.status !== 'running') return null;
     // Before the old tab is ended: a schedule's restart that can't resume the
     // tab's own conversation leaves the tab (and its shell) as it is.
     const strict = origin === 'schedule';
     if (strict && !this.resumesOwn(old)) return null;
-    return this.replaceTab(oldId, origin, () => this.restartRow(old, dim, strict));
+    return this.replaceTab(oldId, origin, () => this.restartRow(old, dim, strict, override));
   }
 
-  private restartRow(old: SessionRow, dim: TabDim, strict: boolean): string {
+  private restartRow(old: SessionRow, dim: TabDim, strict: boolean, override: TabModel | undefined): string {
     const oldId = old.id;
-    const req: CreateRequest = {
-      tool: old.tool,
-      cwd: old.cwd,
-      cols: dim.cols,
-      rows: dim.rows,
-      resume: true,
-      conversationId: old.cliSessionId,
-      groupId: old.groupId,
-      groupSlot: old.groupSlot,
-    };
-    if (strict) req.strictConversation = true;
-    if (old.paneId !== null) req.paneId = old.paneId;
-    if (old.tabLabel !== null) req.tabLabel = old.tabLabel;
-    if (old.command !== null) req.command = old.command;
-    if (old.profile !== null) req.profile = old.profile;
-    if (dim.yoloMode !== undefined) req.yoloMode = dim.yoloMode;
+    const req = this.replacementRequest(old, dim, { conversationId: old.cliSessionId, sameSlot: true, strict, ...(override ? { model: override } : {}) });
     // End the old PTY as a restorable placeholder first (the new CLI resumes
     // the same conversation, so both must not run at once). Only once the new
     // tab is up is the old one retired; if the start fails, the user keeps
@@ -202,18 +188,39 @@ export class TabRestorer {
     const strict = origin === 'schedule';
     if (strict && !this.resumesOwn(old)) return null;
     return this.replaceTab(oldId, origin, () => {
-      const req: CreateRequest = {
-        tool: old.tool, cwd: old.cwd, cols: dim.cols, rows: dim.rows, resume: true, conversationId,
-      };
-      if (strict) req.strictConversation = true;
-      if (old.paneId !== null) req.paneId = old.paneId;
-      if (old.tabLabel !== null) req.tabLabel = old.tabLabel;
-      if (old.command !== null) req.command = old.command;
-      if (old.profile !== null) req.profile = old.profile;
+      const req = this.replacementRequest(old, dim, { conversationId, sameSlot: false, strict });
       const newId = this.host.create(req);
       this.carryTabMarks(old, newId);
       return newId;
     });
+  }
+
+  /**
+   * The request that opens `old` again: its folder, CLI, name, command, profile,
+   * and the model and effort it runs on (`opts.model` instead, for 모델 바꾸기:
+   * a null there means the CLI's default, so it is not `??`). The three
+   * ways to replace a tab differ only in the conversation id and whether the
+   * 세로탭 slot is kept (a reopened closed tab goes where the client puts it:
+   * the old slot may be taken).
+   */
+  private replacementRequest(
+    old: SessionRow, dim: TabDim,
+    opts: { conversationId: string | null; sameSlot: boolean; strict: boolean; model?: TabModel },
+  ): CreateRequest {
+    const req: CreateRequest = {
+      tool: old.tool, cwd: old.cwd, cols: dim.cols, rows: dim.rows, resume: true, conversationId: opts.conversationId,
+    };
+    if (opts.sameSlot) { req.groupId = old.groupId; req.groupSlot = old.groupSlot; }
+    if (opts.strict) req.strictConversation = true;
+    if (old.paneId !== null) req.paneId = old.paneId;
+    if (old.tabLabel !== null) req.tabLabel = old.tabLabel;
+    if (old.command !== null) req.command = old.command;
+    if (old.profile !== null) req.profile = old.profile;
+    if (dim.yoloMode !== undefined) req.yoloMode = dim.yoloMode;
+    const m = opts.model ?? { model: old.model, effort: old.effort };
+    req.model = m.model;
+    req.effort = m.effort;
+    return req;
   }
 
   /** What makes a replacement row the same tab to the user beyond its

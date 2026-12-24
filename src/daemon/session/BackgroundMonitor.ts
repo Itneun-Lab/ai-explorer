@@ -29,6 +29,11 @@ export type { BackgroundMark as BackgroundItem } from '../../shared/api.js';
  * agy's `task_count` (agyTaskCount; its `working` state replaces the quiet
  * wait). A tab that doesn't signal is judged as described above.
  *
+ * It also ends claude's unfinished stops (WorkInfo.unfinished): on two scans
+ * in a row nothing it left does work any more — the shells ended, only
+ * servers are left, or claude itself exited — and claude has not taken the
+ * work up again. Two, as claude starts again a moment after a shell ends.
+ *
  * Memory only. Scans only running claude/codex/agy tabs every
  * BACKGROUND_SCAN_MS; drops a tab at once when it starts working or its work
  * state ends, and when the set of tabs changes (ended, 대기, reopened).
@@ -41,7 +46,8 @@ const MAX_NAMES = 6;
 
 export interface BackgroundMonitorDeps {
   sm: Pick<SessionManager, 'workInfo' | 'extraProcessList' | 'agyTaskCount' | 'lastBusyAt'
-    | 'shellUsers' | 'onMutation' | 'onWorkState' | 'cliState'> & Partial<Pick<SessionManager, 'isSignalled'>>;
+    | 'shellUsers' | 'onMutation' | 'onWorkState' | 'cliState'>
+    & Partial<Pick<SessionManager, 'isSignalled' | 'shellsLeft' | 'finishWork'>>;
   /** Tabs that are running now (production: the store's running rows). */
   running: () => Array<Pick<SessionRow, 'id' | 'tool'>>;
   now: () => number;
@@ -55,6 +61,8 @@ export class BackgroundMonitor {
   /** Per claude/codex tab, the stop (WorkInfo.since) after which the CLI was
    *  seen gone back to cmd. Remembered, as it may be started again by hand. */
   private readonly goneAfter = new Map<string, number>();
+  /** Per claude tab, the unfinished stop the last scan found over. */
+  private readonly overAt = new Map<string, number>();
   private readonly listeners = new Set<(id: string, item: BackgroundItem | null) => void>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private offMutation: (() => void) | null = null;
@@ -73,6 +81,7 @@ export class BackgroundMonitor {
       if (info !== null && info.state !== 'working') return;
       this.seen.delete(id);
       this.goneAfter.delete(id);
+      this.overAt.delete(id);
       this.put(id, null);
     });
   }
@@ -112,7 +121,10 @@ export class BackgroundMonitor {
         try {
           // agy is not in the daemon's Tool type; its rows carry it anyway.
           if ((r.tool as string) === 'agy') item = this.agy(r.id, now);
-          else if (r.tool === 'claude' || r.tool === 'codex') item = this.cli(r.id, r.tool);
+          else if (r.tool === 'claude' || r.tool === 'codex') {
+            this.settleUnfinished(r.id);
+            item = this.cli(r.id, r.tool);
+          }
           else continue;
         } catch (err) {
           console.error(`[BackgroundMonitor] sid=${r.id} skipped:`, err);
@@ -133,6 +145,19 @@ export class BackgroundMonitor {
     } catch (err) {
       console.error('[BackgroundMonitor] prune failed:', err);
     }
+  }
+
+  private settleUnfinished(id: string): void {
+    const w = this.deps.sm.workInfo(id);
+    if (!w?.unfinished) { this.overAt.delete(id); return; }
+    const gone = this.deps.sm.cliState(id) === 'gone';
+    // Agents run inside claude: only it, starting again, tells their end.
+    if (!gone && (w.agents ?? 0) > 0) { this.overAt.delete(id); return; }
+    const left = this.deps.sm.shellsLeft?.(id, w.background ?? 0) ?? null;
+    if (!gone && left === 'running') { this.overAt.delete(id); return; }
+    if (this.overAt.get(id) !== w.since) { this.overAt.set(id, w.since); return; }
+    this.overAt.delete(id);
+    this.deps.sm.finishWork?.(id, w.since, left !== 'ended');
   }
 
   private cli(id: string, tool: string): BackgroundItem | null {
@@ -187,6 +212,7 @@ export class BackgroundMonitor {
     for (const id of [...this.items.keys()]) if (!live.has(id)) this.put(id, null);
     for (const id of [...this.seen.keys()]) if (!live.has(id)) this.seen.delete(id);
     for (const id of [...this.goneAfter.keys()]) if (!live.has(id)) this.goneAfter.delete(id);
+    for (const id of [...this.overAt.keys()]) if (!live.has(id)) this.overAt.delete(id);
   }
 
   private put(id: string, item: BackgroundItem | null): void {

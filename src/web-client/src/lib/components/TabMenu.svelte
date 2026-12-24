@@ -2,15 +2,19 @@
   import ContextMenu from './ContextMenu.svelte';
   import ConfirmModal from './ConfirmModal.svelte';
   import InputModal from './InputModal.svelte';
+  import ModelPickerModal from './ModelPickerModal.svelte';
   import { sessionsStore } from '../stores/sessionsStore.svelte';
   import { toastStore } from '../stores/toastStore.svelte';
   import { tabNoteStore } from '../stores/tabNoteStore.svelte';
   import { tabInfoStore } from '../stores/tabInfoStore.svelte';
   import {
-    closeTab, closeTabMessage, copyTabPath, discardTab, openTabFolder, removeTab, renameTab, restartTabMessage,
-    restartTabWithNotice, RESTART_TAB_LABEL, suspendTab, suspendTabMessage, togglePin, wantsHandoffHint,
+    changeModelMessage, changeTabModelWithNotice, closeTab, closeTabMessage, copyTabPath, discardTab, openTabFolder,
+    removeTab, renameTab, restartTabMessage, restartTabWithNotice, RESTART_TAB_LABEL, suspendTab, suspendTabMessage,
+    togglePin, wantsHandoffHint,
   } from '../tabActions';
   import { menuFailText, tabMenuItems, TAB_MENU_VARIANTS, type TabMenuAction, type TabMenuVariant } from '../tabMenu';
+  import { sameModelChoice } from '../modelChoice';
+  import type { TabModel } from '../../../../shared/tabModel';
   import type { SessionRow } from '../api/types';
 
   /**
@@ -21,6 +25,8 @@
    * after. Always mounted: the questions outlive the menu, which closes
    * itself the moment an item is chosen. The tab's ×, the tab list's × and
    * the ↻ button open the same questions through requestClose/requestRestart.
+   * 모델 바꾸기… is done here too (the 모델 고르기 창, the question for a
+   * running tab, the restart on the new choice): both screens do it alike.
    */
   let { variant, menu, onMenuClose, onMenuEscape, dims, restarted, restartStopped, inGroup, onOther }: {
     variant: TabMenuVariant;
@@ -58,6 +64,10 @@
   let confirmCloseSid = $state<string | null>(null);
   let confirmSuspendSid = $state<string | null>(null);
   let confirmRestartSid = $state<string | null>(null);
+  /** 모델 바꾸기: the tab whose 모델 고르기 창 is open, and — for a running
+   *  tab — the choice waiting for the answer to the restart question. */
+  let pickModelSid = $state<string | null>(null);
+  let confirmModel = $state<{ sid: string; tm: TabModel } | null>(null);
 
   /** Run an action that throws; report its failure. */
   async function run(what: string, direct: boolean, action: () => Promise<void>): Promise<void> {
@@ -90,6 +100,7 @@
       case 'rename': renaming = { sid: s.id, initial: spec.nameOf(s) }; break;
       case 'note': tabNoteStore.open(s.id); break;
       case 'info': tabInfoStore.open(s.id); break;
+      case 'model': pickModelSid = s.id; break;
       case 'open-folder': await run('폴더 열기', true, () => openTabFolder(s.id)); break;
       case 'copy-path': await run('경로 복사', true, () => copyTabPath(s)); break;
       case 'pin': case 'unpin': await togglePin(s); break;
@@ -107,6 +118,28 @@
   const confirmClose = $derived(confirmCloseSid ? find(confirmCloseSid) : undefined);
   const confirmSuspend = $derived(confirmSuspendSid ? find(confirmSuspendSid) : undefined);
   const confirmRestart = $derived(confirmRestartSid ? find(confirmRestartSid) : undefined);
+  const pickModelTab = $derived(pickModelSid ? find(pickModelSid) : undefined);
+  const confirmModelTab = $derived(confirmModel ? find(confirmModel.sid) : undefined);
+
+  const modelOf = (s: SessionRow): TabModel => ({ model: s.model ?? null, effort: s.effort ?? null });
+
+  /** The 모델 고르기 창's 적용: nothing changed = nothing to do; a running
+   *  tab is asked first (it is restarted), one with no process is not. */
+  function applyModel(s: SessionRow, tm: TabModel): void {
+    pickModelSid = null;
+    if (sameModelChoice(modelOf(s), tm)) return;
+    if (s.status === 'running') confirmModel = { sid: s.id, tm };
+    else void performModelChange(s.id, tm);
+  }
+
+  function performModelChange(sid: string, tm: TabModel): Promise<void> {
+    return changeTabModelWithNotice(sid, tm, {
+      dims: () => dims(sid),
+      started: (newId) => restarted(newId, sid),
+      stopped: restartStopped ? () => restartStopped(sid) : undefined,
+      refreshWhenRefused: spec.restartRefreshesWhenRefused,
+    });
+  }
 
   function performRestart(sid: string): Promise<void> {
     return restartTabWithNotice(sid, {
@@ -164,6 +197,34 @@
       if (target) await run('세션 닫기', false, () => suspendTab(target));
     }}
     onCancel={() => (confirmSuspendSid = null)}
+  />
+{/if}
+
+{#if pickModelTab}
+  {@const s = pickModelTab}
+  <ModelPickerModal
+    tool={s.tool}
+    current={modelOf(s)}
+    mode="change"
+    running={s.status === 'running'}
+    onApply={(tm) => applyModel(s, tm)}
+    onClose={() => (pickModelSid = null)}
+  />
+{/if}
+
+{#if confirmModel && confirmModelTab}
+  <ConfirmModal
+    title="모델 바꾸기"
+    message={changeModelMessage(confirmModelTab, confirmModel.tm)}
+    confirmLabel="다시 시작"
+    cancelLabel="취소"
+    onConfirm={async () => {
+      // Read the choice BEFORE clearing the dialog (it is what the dialog shows).
+      const asked = confirmModel;
+      confirmModel = null;
+      if (asked) await performModelChange(asked.sid, asked.tm);
+    }}
+    onCancel={() => (confirmModel = null)}
   />
 {/if}
 

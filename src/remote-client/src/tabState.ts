@@ -8,6 +8,7 @@ export type BadgeTone = 'work' | 'done' | 'input' | 'muted';
  */
 export const STATE_BADGE: Record<RemoteTabState, { label: string; tone: BadgeTone } | null> = {
   working: { label: '작업 중', tone: 'work' },
+  background: { label: '백그라운드 실행 중', tone: 'work' },
   done: { label: '✓ 끝남', tone: 'done' },
   input: { label: '! 확인 필요', tone: 'input' },
   idle: null,

@@ -34,7 +34,7 @@ export interface TabAccessDeps {
   rows(): SessionRow[];
   /** `closedAt` is set on a closed group (그룹 닫기); absent = open. */
   groups(): (Pick<TabGroupRow, 'id' | 'name' | 'layout' | 'sortOrder'> & Partial<Pick<TabGroupRow, 'closedAt'>>)[];
-  workInfo(id: string): Pick<WorkInfo, 'state' | 'since' | 'runMs'> | null;
+  workInfo(id: string): Pick<WorkInfo, 'state' | 'since' | 'runMs' | 'unfinished'> | null;
   /** The latest work time kept after the tracker forgot the tab (standby). */
   lastWorkAt?(id: string): number | null;
   cliState(id: string): CliState | null;
@@ -64,7 +64,8 @@ function stateOf(deps: TabAccessDeps, r: SessionRow): RemoteTabState {
     const cli = deps.cliState(r.id);
     if (cli === 'starting') return 'starting';
     if (cli === 'gone') return 'exited';
-    return deps.workInfo(r.id)?.state ?? 'idle';
+    const w = deps.workInfo(r.id);
+    return w?.unfinished ? 'background' : w?.state ?? 'idle';
   }
   if (r.status === 'orphaned') return r.standbyAt != null ? 'standby' : 'closed';
   return 'exited';

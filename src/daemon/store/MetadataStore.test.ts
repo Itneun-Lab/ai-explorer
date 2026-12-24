@@ -523,3 +523,47 @@ describe('MetadataStore 대기 전환과 대화 ID', () => {
     store.close();
   });
 });
+
+describe('MetadataStore 탭별 모델·effort', () => {
+  it('adds model and effort to an older sessions table; old rows read as the CLI default', () => {
+    const old = new Database(dbPath);
+    old.exec(`CREATE TABLE sessions (
+      id TEXT PRIMARY KEY, tool TEXT NOT NULL, cwd TEXT NOT NULL, command TEXT,
+      profile TEXT, pane_id TEXT, tab_label TEXT, cli_session_id TEXT,
+      status TEXT NOT NULL, exit_code INTEGER, created_at INTEGER NOT NULL,
+      last_seen_at INTEGER NOT NULL, closed_at INTEGER)`);
+    old.exec(`INSERT INTO sessions VALUES ('s1','claude','D:/p',NULL,NULL,NULL,NULL,NULL,'running',NULL,1,1,NULL)`);
+    old.close();
+    const store = MetadataStore.open(dbPath);
+    expect(store.getSession('s1')).toMatchObject({ model: null, effort: null });
+    expect(store.listSessions('running')[0]).toMatchObject({ model: null, effort: null });
+    expect(store.updateTabModel('s1', 'opus', 'high')).toBe(true);
+    expect(store.getSession('s1')).toMatchObject({ model: 'opus', effort: 'high' });
+    store.close();
+    // Re-open must not try to add the columns twice, and keeps the values.
+    const again = MetadataStore.open(dbPath);
+    expect(again.getSession('s1')).toMatchObject({ model: 'opus', effort: 'high' });
+    again.close();
+  });
+
+  it('stores what create is given in both reads; absent means null', () => {
+    const store = MetadataStore.open(dbPath);
+    store.createSession(baseSession({ model: 'gpt-6.3-astra', effort: 'xhigh' }), 10);
+    store.createSession(baseSession({ id: 'sess-002' }), 10);
+    expect(store.getSession('sess-001')).toMatchObject({ model: 'gpt-6.3-astra', effort: 'xhigh' });
+    expect(store.listSessions('running').find((s) => s.id === 'sess-001')).toMatchObject({ model: 'gpt-6.3-astra', effort: 'xhigh' });
+    expect(store.getSession('sess-002')).toMatchObject({ model: null, effort: null });
+    store.close();
+  });
+
+  it('updateTabModel changes only that row, can clear both, and says false for an unknown id', () => {
+    const store = MetadataStore.open(dbPath);
+    store.createSession(baseSession({ model: 'opus', effort: 'low' }), 10);
+    store.createSession(baseSession({ id: 'sess-002', model: 'sonnet' }), 10);
+    expect(store.updateTabModel('sess-001', null, null)).toBe(true);
+    expect(store.getSession('sess-001')).toMatchObject({ model: null, effort: null });
+    expect(store.getSession('sess-002')).toMatchObject({ model: 'sonnet', effort: null });
+    expect(store.updateTabModel('nope', 'opus', null)).toBe(false);
+    store.close();
+  });
+});

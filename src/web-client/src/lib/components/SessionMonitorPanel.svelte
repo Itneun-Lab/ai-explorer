@@ -140,6 +140,7 @@
     const w = workStateStore.get(r.sessionId);
     if (w?.state === 'working') return '작업 중';
     if (w?.state === 'input') return '확인 필요';
+    if (w?.unfinished) return '백그라운드 실행 중';
     if (w?.state === 'done') return `완료 · ${relAgo(w.since)}`;
     if (isBusy(r)) return '출력 중';
     if (r.lastBusyAt == null) return '—';
@@ -157,9 +158,10 @@
     if (w?.state === 'working') return `작업 중 · ${formatDuration(now - w.since)}째`;
     if (w?.state === 'input') return `승인이나 선택을 기다립니다 · ${relAgo(w.since)}`;
     if (w?.state === 'done') {
-      let t = `작업 끝남 ${relAgo(w.since)}`;
+      let t = `${w.unfinished ? '답은 끝남' : '작업 끝남'} ${relAgo(w.since)}`;
       if (w.runMs !== undefined) t += ` · ${formatDuration(w.runMs)} 걸림`;
       if (w.background) t += ` · 백그라운드 셸 ${w.background}개 실행 중`;
+      if (w.unfinished && w.agents) t += ` · 백그라운드 에이전트 ${w.agents}개 실행 중`;
       return t;
     }
     if (isBusy(r)) return '지금 출력 중';

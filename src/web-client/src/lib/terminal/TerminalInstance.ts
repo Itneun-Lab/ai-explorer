@@ -19,6 +19,7 @@ import { parseOsc52CopyPayload } from './osc52';
 import { activityStore } from '../stores/activityStore.svelte';
 import { sessionsStore } from '../stores/sessionsStore.svelte';
 import { WheelScroller } from './wheelScroll';
+import { createLinkHandler } from './linkHandler';
 import { BellNotifier } from './bellNotifier';
 import { keepAltScreenWithoutScrollback } from '../../../../shared/altScreenCapacity';
 import {
@@ -156,6 +157,7 @@ export class TerminalInstance implements GpuUser {
       scrollback,
       allowProposedApi: true,
       allowTransparency: false,
+      linkHandler: createLinkHandler(() => this.focus()),
       // The PTY is always ConPTY on Windows (node-pty's default backend,
       // never overridden — see realPtyFactory.ts). Reporting {backend,
       // buildNumber} lets xterm decide whether ConPTY's build emits correct
@@ -269,7 +271,13 @@ export class TerminalInstance implements GpuUser {
     // → focus on other element → blur original → ...).
     const helperTa = this.term.textarea;
     this.focusRedirect = () => {
-      requestAnimationFrame(() => this.proxyInput.focus());
+      requestAnimationFrame(() => {
+        // Something else took the focus since (a quick click on a link opens
+        // its question within the same frame): leave it there.
+        const now = document.activeElement;
+        if (now && now !== helperTa && now !== document.body) return;
+        this.proxyInput.focus();
+      });
     };
     helperTa?.addEventListener('focus', this.focusRedirect);
 

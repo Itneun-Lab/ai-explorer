@@ -100,6 +100,13 @@ contextBridge.exposeInMainWorld('aiExplorerHost', {
       return () => { ipcRenderer.removeListener('app:update-state', h); };
     },
     /**
+     * Windows folder dialog (modal over the app window). Resolves the chosen
+     * path, null if cancelled, undefined if native picking is switched off
+     * (AIE_NATIVE_FOLDER_PICKER=0) — the page then uses its own dialog.
+     */
+    pickFolder: (defaultPath?: string): Promise<string | null | undefined> =>
+      ipcRenderer.invoke('dialog:pickFolder', defaultPath),
+    /**
      * Resolve the on-disk path of a File from a paste/drop DataTransfer.
      * Replaces the Chromium `File.path` augmentation that Electron removed
      * in v32 — webUtils is on the sandboxed-preload allowlist, and passing
