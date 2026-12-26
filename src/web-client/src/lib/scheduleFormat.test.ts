@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { markTitle, nextText, noticeText, outcomeText, targetText, whenText, workEndText } from './scheduleFormat';
+import { joinNotices, markTitle, nextText, noticeText, outcomeText, targetText, whenText, workEndText } from './scheduleFormat';
 import type { ScheduleView } from './api/types';
 
 const local = (s: string): number => new Date(s).getTime();
@@ -52,6 +52,18 @@ describe('scheduleFormat', () => {
     expect(noticeText({ kind: 'added', name: '야간 시험', label: '탭' })).toBe('‘야간 시험’ 예약을 추가했습니다 (탭)');
     expect(noticeText({ kind: 'failed', name: 'x', label: null, reason: '이유' })).toBe('‘x’ 실행 실패: 이유');
     expect(noticeText({ kind: 'missed', name: 'x', label: null })).toBe('‘x’ 예약 시각을 놓쳤습니다(앱이 꺼져 있었음)');
+  });
+
+  it('joinNotices: the count, then one short line each, as many as a balloon holds', () => {
+    expect(joinNotices([])).toBe('');
+    expect(joinNotices(['가 (까닭)'])).toBe('가 (까닭)');
+    expect(joinNotices(['‘가’ 실행 실패: 중단됨 (다시 실행하지 않음)', '‘나’ 예약 시각을 놓쳤습니다(앱이 꺼져 있었음)']))
+      .toBe('예약 알림 2건\n‘가’ 실행 실패: 중단됨\n‘나’ 예약 시각을 놓쳤습니다');
+    const long = Array.from({ length: 5 }, (_, i) => String(i).repeat(80));
+    const text = joinNotices(long);
+    expect(text.split('\n')).toEqual(['예약 알림 5건', long[0], long[1]]);
+    expect(text.length).toBeLessThanOrEqual(250);
+    expect(joinNotices(['가'.repeat(300), '나'])).toBe(`예약 알림 2건\n${'가'.repeat(300)}`);
   });
 
   it('markTitle', () => {

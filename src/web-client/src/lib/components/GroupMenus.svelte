@@ -7,6 +7,7 @@
   import TabLauncher from './TabLauncher.svelte';
   import { paneCellDimensions, SLOT_FRAME } from '../terminal/measure';
   import { getInstance } from '../terminal/instanceRegistry';
+  import { giveKeyboardBack } from '../terminal/keyboard';
   import { standbyFocus } from '../stores/standbyFocus.svelte';
   import { groupUi } from '../groups/groupUi.svelte';
   import { groupsStore } from '../stores/groupsStore.svelte';
@@ -117,8 +118,9 @@
 
   /** The group being right-clicked, for the colour row. */
   const menuGroup = $derived(req?.kind === 'group' ? groupsStore.group(req.groupId) ?? null : null);
-  function pickColor(id: string, color: GroupColor | null): void {
+  function pickColor(e: MouseEvent, id: string, color: GroupColor | null): void {
     groupUi.close();
+    if (e.detail > 0) giveKeyboardBack(keyboardToTerminal);
     void groupsStore.setColor(id, color).catch((e: unknown) => toastStore.show(`그룹 색 저장 실패: ${err(e)}`));
   }
 
@@ -131,7 +133,7 @@
     return paneCellDimensions(document.querySelector('.groups-ws .screen.shown .slot') as HTMLElement | null);
   }
 
-  /** A menu was closed with Esc: the keyboard goes back from the 세로탭 row
+  /** A menu was closed with Esc or its item clicked: the keyboard goes back from the 세로탭 row
    *  (or a slot's ⋯ button) to the focused slot (its terminal, or the 대기
    *  screen there). */
   function keyboardToTerminal(): void {
@@ -237,8 +239,8 @@
       const g = await groupsStore.createGroup(layout);
       await groupsStore.place(sid, g.id, 0);
       groupsStore.show({ kind: 'group', id: g.id }, 0);
-      // The moved tab's terminal mounts now and takes focus once; open the
-      // name field after that so typing goes into it.
+      // The moved tab's terminal takes the keyboard as its screen is shown;
+      // open the name field after that so typing goes into it.
       await tick();
       await new Promise<void>((r) => requestAnimationFrame(() => r()));
       groupUi.startRename(g.id);
@@ -269,17 +271,17 @@
     <div class="swatches" role="group" aria-label={`${g.name} 그룹 색`}>
       {#each GROUP_COLORS as c (c)}
         <button class="swatch" style:background={GROUP_COLOR_HEX[c]} title={GROUP_COLOR_LABELS[c]}
-                aria-label={GROUP_COLOR_LABELS[c]} aria-pressed={g.color === c} onclick={() => pickColor(g.id, c)}></button>
+                aria-label={GROUP_COLOR_LABELS[c]} aria-pressed={g.color === c} onclick={(e) => pickColor(e, g.id, c)}></button>
       {/each}
       <button class="swatch none" title="색 없음" aria-label="색 없음" aria-pressed={!g.color}
-              onclick={() => pickColor(g.id, null)}></button>
+              onclick={(e) => pickColor(e, g.id, null)}></button>
     </div>
   {/if}
 {/snippet}
 
 {#if req && req.kind !== 'place' && req.kind !== 'recent' && req.kind !== 'tab' && items.length > 0}
   <ContextMenu x={req.x} y={req.y} {items} onSelect={(a) => void onSelect(a)} onClose={() => groupUi.close()}
-               onEscape={keyboardToTerminal} extra={req.kind === 'group' ? colorRow : undefined} extraAt={2} />
+               onKeyboardBack={keyboardToTerminal} extra={req.kind === 'group' ? colorRow : undefined} extraAt={2} />
 {/if}
 
 <TabMenu

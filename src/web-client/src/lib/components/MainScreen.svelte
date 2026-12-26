@@ -43,7 +43,7 @@
   import { initWorkDone, showScheduleNotice } from '../workDone';
   import { scheduleStore } from '../stores/scheduleStore.svelte';
   import { applyReplaced } from '../stores/replacedTab';
-  import { noticeText } from '../scheduleFormat';
+  import { joinNotices, noticeText } from '../scheduleFormat';
   import { pickRunningTabs } from '../startupTabs';
   import {
     autoRestoreGroupScreen, autoRestoreOrphans, handleLaunchArgs, type LaunchArgs,
@@ -148,7 +148,7 @@
   function releaseNotices(): void {
     const held = heldNotices ?? [];
     heldNotices = null;
-    for (const text of held) showScheduleNotice(text, openSchedules);
+    if (held.length > 0) showScheduleNotice(joinNotices(held), openSchedules);
   }
 
   function activeSessionCount(): number {

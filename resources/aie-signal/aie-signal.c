@@ -14,8 +14,10 @@
  *   AIE_SIGNAL_CHAIN  the user's own command to call after ours: a JSON array
  *                     of strings (an argument list) or one JSON string (a
  *                     command line for cmd.exe). codex: it gets the same
- *                     last argument. agy: it gets the same stdin and its
- *                     stdout becomes ours (the window title).
+ *                     last argument, and is not called at all when cmd.exe
+ *                     would read that argument (runs_in_cmd). agy: it gets
+ *                     the same stdin and its stdout becomes ours (the window
+ *                     title).
  *
  * Writes one line {"tab","cli","ev","t","data"} to the pipe, waits at most
  * CONNECT_MS for the daemon, and always exits 0: a missing or stuck daemon
@@ -271,13 +273,30 @@ static void quote_arg(WBuf *out, const wchar_t *s) {
   wputc(out, L'"');
 }
 
-/* The command line for AIE_SIGNAL_CHAIN (+ `extra`, codex's last argument). */
+/* cmd.exe would read this program's arguments: a batch file, or cmd itself.
+ * Windows ignores spaces and dots at the end of a file name. */
+static int runs_in_cmd(const wchar_t *s) {
+  size_t n = wcslen(s), b = 0, i;
+  while (n && (s[n - 1] == L' ' || s[n - 1] == L'.')) n--;
+  for (i = 0; i < n; i++) if (s[i] == L'\\' || s[i] == L'/' || s[i] == L':') b = i + 1;
+  s += b;
+  n -= b;
+  if (n >= 4 && (_wcsnicmp(s + n - 4, L".cmd", 4) == 0 || _wcsnicmp(s + n - 4, L".bat", 4) == 0)) return 1;
+  return (n == 3 && _wcsnicmp(s, L"cmd", 3) == 0) || (n == 7 && _wcsnicmp(s, L"cmd.exe", 7) == 0);
+}
+
+/* The command line for AIE_SIGNAL_CHAIN (+ `extra`, codex's last argument).
+ * `extra` holds the answer's text, which nobody checked: quote_arg is enough
+ * for a program, but cmd.exe would run commands written in it, so then there
+ * is no command line (0). */
 static int chain_cmdline(const wchar_t *json, const wchar_t *extra, WBuf *cmd) {
   const wchar_t *p = json;
   while (*p == L' ') p++;
   if (*p == L'"') {                      /* one command line for cmd.exe */
     WBuf line = { 0 };
-    wchar_t *comspec = wenv_dup(L"ComSpec");
+    wchar_t *comspec;
+    if (extra) return 0;
+    comspec = wenv_dup(L"ComSpec");
     p++;
     if (!parse_jstr(&p, &line) || line.bad || !line.p || line.n == 0) { free(line.p); free(comspec); return 0; }
     wputc(cmd, L'"');
@@ -285,7 +304,6 @@ static int chain_cmdline(const wchar_t *json, const wchar_t *extra, WBuf *cmd) {
     wputc(cmd, L'"');
     wput(cmd, L" /d /s /c \"", 11);
     wput(cmd, line.p, line.n);
-    if (extra) { wputc(cmd, L' '); quote_arg(cmd, extra); }
     wputc(cmd, L'"');
     free(line.p);
     free(comspec);
@@ -302,6 +320,7 @@ static int chain_cmdline(const wchar_t *json, const wchar_t *extra, WBuf *cmd) {
       if (*p != L'"') { free(arg.p); return 0; }
       p++;
       if (!parse_jstr(&p, &arg) || arg.bad) { free(arg.p); return 0; }
+      if (count == 0 && extra && runs_in_cmd(arg.p ? arg.p : L"")) { free(arg.p); return 0; }
       if (count++) wputc(cmd, L' ');
       quote_arg(cmd, arg.p ? arg.p : L"");
       free(arg.p);

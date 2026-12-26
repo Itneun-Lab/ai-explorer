@@ -11,6 +11,7 @@
   import { HttpClient } from '../api/httpClient';
   import { paneCellDimensions, takesRoom } from '../terminal/measure';
   import { getInstance, onRendererChange, resizePending, sentResize, type SentResize } from '../terminal/instanceRegistry';
+  import { typingElsewhere } from '../terminal/keyboard';
   import { flog } from '../diag/focusLog';
 
   let { paneId }: { paneId: PaneId } = $props();
@@ -276,10 +277,19 @@
   // proxy fires no blur), so re-runs are now harmless.
   // preventScroll (inside ProxyInput.focus) keeps a scrolled-up viewport put.
   $effect(() => {
-    if (!isFocused || !activeSid) return;
+    if (!activeSid || !hasKeyboard()) return;
     flog('pane-refocus', { pane: paneId, sid: activeSid.slice(-6) });
     getInstance(activeSid)?.focus();
   });
+
+  /** The terminal this pane shows takes the keyboard: this is the focused
+   *  pane, or none was clicked yet (the app just started) and no text field
+   *  or other pane's terminal has it. */
+  function hasKeyboard(): boolean {
+    if (layoutStore.focusedPaneId !== null) return isFocused;
+    const other = document.activeElement?.closest('.terminal-container')?.closest<HTMLElement>('.pane');
+    return !typingElsewhere() && (!other || other.dataset.paneId === paneId);
+  }
 
   function onPaneMouseDown(): void {
     layoutStore.setFocused(paneId);
@@ -318,7 +328,7 @@
         .at(-1)?.id ?? null;
       layoutStore.setActive(sourcePaneId, fallback);
     }
-    layoutStore.setActive(paneId, sid);
+    layoutStore.show(paneId, sid);
   }
 </script>
 
@@ -343,7 +353,7 @@
         class:active={s.id === activeSid}
         data-sid={s.id}
       >
-        <TerminalView sid={s.id} />
+        <TerminalView sid={s.id} takesKeyboard={() => s.id === activeSid && hasKeyboard()} />
       </div>
     {/each}
     {#if standbyActive}

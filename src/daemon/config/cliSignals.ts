@@ -130,8 +130,8 @@ export function ensureSignalAssets(root: string, exe: string): SignalAssets | nu
 // ── the user's own notify / title command ───────────────────────────────
 
 /** The user's value of something we replace: `none` (they have none),
- *  `chain` (call it after ours), `unknown` (they have one we can't read:
- *  leave the CLI alone rather than replace it). */
+ *  `chain` (call it after ours), `unknown` (they have one we can't read
+ *  or can't call safely: leave the CLI alone rather than replace it). */
 export type UserCommand =
   | { kind: 'none' }
   | { kind: 'chain'; chain: string }
@@ -211,6 +211,17 @@ function readUserFile(path: string): string | null {
   }
 }
 
+/** cmd.exe would read this program's arguments: a batch file, or cmd itself.
+ *  Windows ignores spaces and dots at the end of a file name. The same rule as
+ *  aie-signal.c's runs_in_cmd. */
+function runsInCmd(program: string): boolean {
+  const name = program.replace(/[ .]+$/, '').split(/[\\/:]/).at(-1)!.toLowerCase();
+  return name.endsWith('.cmd') || name.endsWith('.bat') || name === 'cmd' || name === 'cmd.exe';
+}
+
+/** The user's own notify. One that runs through cmd.exe is `unknown`: codex
+ *  adds the answer's text as the last argument, and cmd.exe would run commands
+ *  written in it. Codex then calls it itself, as without this app. */
 export function userCodexNotify(path: string = codexConfigPath()): UserCommand {
   let text: string | null;
   try { text = readUserFile(path); } catch { return { kind: 'unknown' }; }
@@ -218,6 +229,7 @@ export function userCodexNotify(path: string = codexConfigPath()): UserCommand {
   const argv = parseCodexNotify(text);
   if (argv === undefined) return { kind: 'unknown' };
   if (argv === null || argv.length === 0) return { kind: 'none' };
+  if (runsInCmd(argv[0]!)) return { kind: 'unknown' };
   return { kind: 'chain', chain: JSON.stringify(argv) };
 }
 

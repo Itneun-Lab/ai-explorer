@@ -628,3 +628,32 @@ describe('a claude stop with work left running (unfinished)', () => {
     expect(h.tr.get('s')?.unfinished).toBeUndefined();
   });
 });
+
+describe('Esc after a permission that was answered', () => {
+  it('is an interrupt (idle), not a question still waiting', () => {
+    const h = claudeTab();
+    h.tr.note('s', WORK_A);
+    h.advance(3000);
+    h.tr.signal('s', claude('PermissionRequest', { tool_name: 'Bash' }));
+    h.tr.note('s', REST);
+    h.advance(1200);                 // answered within the settle time: the same run goes on
+    h.tr.note('s', WORK_A);
+    h.advance(20_000);
+    h.tr.noteInterrupt('s');
+    h.tr.note('s', REST);
+    h.advance(SETTLE_MS);
+    expect(h.tr.get('s')?.state).toBe('idle');
+    expect(h.events.map(([, i]) => i?.state)).not.toContain('input');
+  });
+
+  it('a question asked after the key is still a question', () => {
+    const h = claudeTab();
+    run(h, 8000, () => {
+      h.tr.noteInterrupt('s');
+      h.advance(500);
+      h.tr.signal('s', claude('PermissionRequest', { tool_name: 'Bash' }));
+    });
+    h.advance(SETTLE_MS);
+    expect(h.tr.get('s')?.state).toBe('input');
+  });
+});

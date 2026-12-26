@@ -79,6 +79,28 @@ export function nextSlot(w: ScheduleWhen, now: number): number | null {
   return null;
 }
 
+/**
+ * A schedule whose times are from a clock that was ahead and has been put
+ * back: its last slot is later than its next one, or it was made later than
+ * that. It would not run again until the clock passes those times (a year, if
+ * it was a year ahead), so this is what they should read now; null = nothing
+ * to fix. Put back by less than one slot, the times are right: that slot ran.
+ */
+export function clockFix(
+  s: { when: ScheduleWhen; createdAt: number; lastSlotAt: number | null },
+  now: number,
+): { createdAt: number; lastSlotAt: number | null } | null {
+  const next = nextSlot(s.when, now);
+  if (next === null) return null;
+  const slotAhead = s.lastSlotAt !== null && s.lastSlotAt > next;
+  const madeAhead = s.createdAt > next;
+  if (!slotAhead && !madeAhead) return null;
+  return {
+    createdAt: madeAhead ? now : s.createdAt,
+    lastSlotAt: slotAhead ? latestSlot(s.when, now) : s.lastSlotAt,
+  };
+}
+
 export type Due = { kind: 'none' } | { kind: 'fire'; slot: number } | { kind: 'missed'; slot: number };
 
 /** Whether the latest slot is still to be handled: run it (within GRACE_MS),

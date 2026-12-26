@@ -2,15 +2,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 
-const h = vi.hoisted(() => ({ all: [] as { onStalled: (() => void) | null; disposed: boolean; done: () => void }[] }));
+const h = vi.hoisted(() => ({ all: [] as { onStalled: (() => void) | null; disposed: boolean; focused: number; done: () => void }[] }));
 vi.mock('../terminal/TerminalInstance', () => ({
   TerminalInstance: class {
     onStalled: (() => void) | null = null;
     disposed = false;
+    focused = 0;
     done: () => void;
     constructor(_el: unknown, _ws: unknown, _sid: unknown, _sb: unknown, _cb: unknown, _ap: unknown, done: () => void) { this.done = done; h.all.push(this); }
     dispose(): void { this.disposed = true; }
-    focus(): void {}
+    focus(): void { this.focused++; }
   },
 }));
 vi.mock('../stores/wsStore.svelte', () => ({ wsStore: { client: () => ({}) } }));
@@ -58,5 +59,14 @@ describe('TerminalView: the terminal stopped drawing', () => {
     other.focus();
     stall();
     expect(document.activeElement).toBe(other);
+    expect(h.all.map((i) => i.focused)).toEqual([0, 0]);
+  });
+
+  it('typed into: the new one takes the keyboard', () => {
+    const box = document.createElement('textarea');
+    document.querySelector('.terminal-container')!.appendChild(box);
+    box.focus();
+    stall();
+    expect(h.all.map((i) => i.focused)).toEqual([0, 1]);
   });
 });

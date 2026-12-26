@@ -71,6 +71,24 @@ describe('TabInfoModal', () => {
     expect(writeText.mock.calls.map((c) => c[0])).toEqual([U, 'D:\\work\\proj', 'D:\\data\\sessions\\s-7', 's-7']);
   });
 
+  it('열기 shows the work folder and the log folder; only those two rows have it', async () => {
+    vi.spyOn(HttpClient.prototype, 'getTabInfo').mockResolvedValue(info);
+    const folder = vi.spyOn(HttpClient.prototype, 'openFolder').mockResolvedValue();
+    const logs = vi.spyOn(HttpClient.prototype, 'openLogFolder').mockRejectedValue(new HttpError(409, '/x', '', '{"error":"path does not exist"}'));
+    open();
+    await settle();
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('button.open')];
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['작업 폴더 열기', '세션 로그 폴더 열기']);
+    buttons[0]!.click();
+    await settle();
+    expect(folder).toHaveBeenCalledWith('s-7');
+    expect(toastStore.message).toBeNull();
+    buttons[1]!.click();
+    await settle();
+    expect(logs).toHaveBeenCalledWith('s-7');
+    expect(toastStore.message).toContain('폴더가 없습니다');
+  });
+
   it('a value the tab does not have reads 없음 and has no copy button', async () => {
     vi.spyOn(HttpClient.prototype, 'getTabInfo').mockResolvedValue({ ...info, tool: 'agy', conversation: { id: null, title: null } });
     open();

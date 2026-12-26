@@ -21,6 +21,8 @@ import type { SessionRow } from '../api/types';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let mounted: Record<string, any> | null = null;
 let host: ReturnType<typeof stubHost>;
+/** Requests that start with this fail. */
+let failOn: string | null = null;
 
 const U = '11111111-2222-4333-8444-555555555555';
 const V = '99999999-8888-4777-8666-555555555555';
@@ -38,8 +40,10 @@ const creates = (): Record<string, unknown>[] => host.request.mock.calls
 
 beforeEach(() => {
   document.body.innerHTML = '';
+  failOn = null;
   host = stubHost((method, url) => {
     const ok = (b: unknown = {}): { status: number; body: string } => ({ status: 200, body: JSON.stringify(b) });
+    if (failOn !== null && `${method} ${url}`.startsWith(failOn)) return { status: 500, body: JSON.stringify({ error: 'no' }) };
     if (method === 'POST' && url === '/api/sessions') return ok({ id: 'new-1' });
     if (method === 'GET' && url === '/api/sessions') return ok({ sessions: [] });
     return ok();
@@ -102,6 +106,27 @@ describe.each([['영역별 탭', 'panes'], ['세로탭', 'groups']] as const)('C
     await reopen();
     await reopen();
     expect(creates().map((c) => c['conversationId'])).toEqual([V, U]);
+  });
+
+  it('a tab that could not be opened can be reopened again', async () => {
+    closedTabsStore.push(closed({ cliSessionId: U }));
+    failOn = 'POST /api/sessions';
+    await reopen();
+    expect(toastStore.message).toContain('복원 실패');
+    expect(closedTabsStore.size).toBe(1);
+    failOn = null;
+    await reopen();
+    expect(creates().at(-1)).toMatchObject({ conversationId: U });
+    expect(closedTabsStore.size).toBe(0);
+  });
+
+  it('a tab that opened is not offered again because the recent list could not be saved', async () => {
+    closedTabsStore.push(closed());
+    failOn = 'POST /api/history';
+    await reopen();
+    expect(host.request.mock.calls.some(([m, u]) => m === 'POST' && String(u).startsWith('/api/history'))).toBe(true);
+    expect(closedTabsStore.size).toBe(0);
+    if (style === 'panes') expect(layoutStore.getActive('pane-top-left')).toBe('new-1');
   });
 
   const open = (over: Partial<SessionRow> = {}): SessionRow => ({

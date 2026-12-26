@@ -2,7 +2,7 @@ import type { LiveTab } from './liveTab.js';
 import type { PtyManager } from './PtyManager.js';
 import { readProcessNames } from './processJob.js';
 import { readServerTrees } from './serverProcs.js';
-import type { WorkInfo } from './workState.js';
+import { MIN_RUN_MS, type WorkInfo } from './workState.js';
 
 /** Processes a CLI keeps for itself, never counted as work it left running
  *  (measured 2026-12-07: codex holds codex-code-mode-host.exe from its first
@@ -54,7 +54,9 @@ export class ProcessWatch {
       tab.worked = false;
     } else if (info.state === 'working') {
       if (tab.baseline === undefined) this.takeBaseline(tab);
-    } else if (info.state === 'done' || info.state === 'input') {
+    } else if (info.state === 'done' || info.state === 'input' || (info.runMs ?? 0) >= MIN_RUN_MS) {
+      // Idle after a run that long is work stopped with Esc: what it started
+      // (a dev server) runs on, so the baseline must stay.
       if (tab.baseline !== undefined) tab.worked = true;
     } else if (!tab.worked) {
       // A blink too short to be work (codex at start-up): its snapshot may

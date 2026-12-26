@@ -18,10 +18,10 @@ import type { DeliverResult, SessionManager } from '../session/SessionManager.js
 import type { WorkInfo } from '../session/workState.js';
 import { cleanPrompt, pasteBytes } from '../session/promptInput.js';
 import {
-  FIRST_TICK_AFTER_CLIENT_MS, FIRST_TICK_NO_CLIENT_MS, MAX_SCHEDULES, MAX_WAIT_MS, NAME_MAX, NOTICE_QUEUE_MAX,
+  CLOCK_BACK_HOLD_MS, FIRST_TICK_AFTER_CLIENT_MS, FIRST_TICK_NO_CLIENT_MS, MAX_SCHEDULES, MAX_WAIT_MS, NAME_MAX, NOTICE_QUEUE_MAX,
   ONCE_MAX_DAYS, PROMPT_MAX, REOPEN_DIM, RUNS_KEEP, START_CHECK_MS, TICK_MS, WATCH_AFTER_DONE_MS,
 } from './constants.js';
-import { due, latestSlot, nextSlot, parseDays, parseHm, parseLocal, type ScheduleWhen } from './scheduleTime.js';
+import { clockFix, due, latestSlot, nextSlot, parseDays, parseHm, parseLocal, type ScheduleWhen } from './scheduleTime.js';
 import { nextStep, pace, type ConversationCheck, type ReopenHow, type Step, type TargetFacts } from './runStep.js';
 import type { NewRun, RunOutcome, RunRow, ScheduleRow, ScheduleStore } from './ScheduleStore.js';
 export type { ScheduleNoticeKind as NoticeKind, ScheduleTargetState as TargetState } from '../../shared/api.js';
@@ -145,6 +145,8 @@ export class ScheduleService {
   private started = false;
   private stopped = false;
   private clientSeen = false;
+  /** Checks in a row that found a schedule ahead of the clock. */
+  private clockBackTicks = 0;
 
   constructor(private readonly deps: ScheduleServiceDeps) {}
 
@@ -156,8 +158,15 @@ export class ScheduleService {
   start(): void {
     if (this.started) return;
     this.started = true;
-    const r = this.deps.store.failWaiting('앱이 종료되어 중단됨');
-    if (r.failed > 0) console.log(`[schedules] ${r.failed} run(s) interrupted by the last app exit`);
+    const reason = '앱이 종료되어 중단됨';
+    const cut = this.deps.store.failWaiting(reason);
+    if (cut.length > 0) console.log(`[schedules] ${cut.length} run(s) interrupted by the last app exit`);
+    for (const r of cut) {
+      this.notice({
+        kind: 'failed', name: r.name, label: r.label,
+        reason: r.turnedOff ? `${reason} (한 번 예약이라 다시 실행하지 않고 꺼 두었습니다)` : reason,
+      });
+    }
     this.offs.push(this.deps.sm.onReplaced((o, n) => this.onReplaced(o, n)));
     this.offs.push(this.deps.sm.onWorkState((sid, info) => this.onWorkState(sid, info)));
     this.firstTick = setTimeout(() => this.beginTicking(), FIRST_TICK_NO_CLIENT_MS);
@@ -325,8 +334,24 @@ export class ScheduleService {
     }
   }
 
+  /** Schedules left ahead of a clock that was put back: moved to it once it
+   *  has stayed so for CLOCK_BACK_HOLD_MS (counted in checks, not by the
+   *  clock in question). */
+  private followClockBack(now: number): boolean {
+    const fixes = this.deps.store.list().flatMap((s) => {
+      const t = clockFix(s, now);
+      return t ? [{ id: s.id, t }] : [];
+    });
+    this.clockBackTicks = fixes.length > 0 ? this.clockBackTicks + 1 : 0;
+    if (this.clockBackTicks * TICK_MS <= CLOCK_BACK_HOLD_MS) return false;
+    for (const f of fixes) this.deps.store.setClock(f.id, f.t);
+    this.clockBackTicks = 0;
+    console.log(`[schedules] the PC clock was put back: ${fixes.length} schedule(s) moved to it`);
+    return true;
+  }
+
   private tickOnce(now: number): void {
-    let changed = false;
+    let changed = this.followClockBack(now);
     // 1. Too long waiting: skipped, before anything else is tried.
     for (const run of this.sorted()) {
       if (run.phase === 'pending' && now - run.slotAt > MAX_WAIT_MS) {

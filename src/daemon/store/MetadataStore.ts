@@ -40,8 +40,9 @@ const NEXT_TAB_ORDER = `(SELECT COALESCE(MAX(tab_order), 0) + 1 FROM sessions)`;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = join(__dirname, 'schema.sql');
 /** PRAGMA user_version of a DB this version has opened. Raise it with every
- *  change to the tables: the next start then backs the DB up first. */
-const SCHEMA_VERSION = 1;
+ *  change to the tables: the next start then backs the DB up first
+ *  (MetadataStore.test.ts fails when the tables change without it). */
+const SCHEMA_VERSION = 2;
 
 function quickCheck(db: Database.Database): void {
   const r = db.pragma('quick_check(1)', { simple: true });

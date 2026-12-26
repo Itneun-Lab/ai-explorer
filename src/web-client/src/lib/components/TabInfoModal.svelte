@@ -44,6 +44,21 @@
     }
   }
 
+  /** Rows that are a folder of this tab: 열기 shows it in Explorer. */
+  const FOLDERS: Record<string, (id: string) => Promise<void>> = {
+    cwd: (id) => sessionsStore.openFolder(id),
+    logDir: (id) => sessionsStore.openLogFolder(id),
+  };
+  async function openFolder(open: (id: string) => Promise<void>): Promise<void> {
+    if (!sid) return;
+    try {
+      await open(sid);
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      toastStore.show(why === 'path does not exist' ? '폴더가 없습니다. 지워졌거나 옮겨졌을 수 있습니다.' : `폴더 열기 실패: ${why}`);
+    }
+  }
+
   /** Esc closes it wherever the focus is, and does not reach the terminal
    *  behind (capture phase: xterm's own handler would otherwise see it first,
    *  and an Esc in claude stops its work). */
@@ -82,12 +97,16 @@
             <span class="text" class:none={row.value === '없음' || row.value === CLI_DEFAULT} class:mono={MONO.has(row.key)}>{row.value}</span>
             {#if row.note}<span class="note">{row.note}</span>{/if}
           </div>
-          {#if row.copy !== undefined}
-            {@const text = row.copy}
-            <button class="copy" onclick={() => void copy(row.label, text)} aria-label={`${row.label} 복사`} title="복사">복사</button>
-          {:else}
-            <span></span>
-          {/if}
+          <div class="buttons">
+            {#if FOLDERS[row.key]}
+              {@const open = FOLDERS[row.key]!}
+              <button class="open" onclick={() => void openFolder(open)} aria-label={`${row.label} 열기`} title="탐색기에서 열기">열기</button>
+            {/if}
+            {#if row.copy !== undefined}
+              {@const text = row.copy}
+              <button class="copy" onclick={() => void copy(row.label, text)} aria-label={`${row.label} 복사`} title="복사">복사</button>
+            {/if}
+          </div>
         {/each}
       </div>
     {/if}
@@ -112,8 +131,9 @@
   .text.mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 0.8rem; }
   .text.none { color: #777; }
   .note { font-size: 0.72rem; color: #777; }
-  .copy { padding: 1px 8px; font-size: 0.75rem; border: 0; border-radius: 3px; cursor: pointer; background: #3a3a3a; color: #ccc; }
-  .copy:hover { background: #4080ff; color: white; }
+  .buttons { display: flex; gap: 4px; justify-content: flex-end; }
+  .copy, .open { padding: 1px 8px; font-size: 0.75rem; border: 0; border-radius: 3px; cursor: pointer; background: #3a3a3a; color: #ccc; }
+  .copy:hover, .open:hover { background: #4080ff; color: white; }
   .loading { color: #999; margin: 0.4rem 0; }
   .error { color: #e0a040; margin: 0.4rem 0; }
   .actions { margin-top: 1rem; display: flex; justify-content: flex-end; }

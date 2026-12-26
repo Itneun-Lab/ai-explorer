@@ -58,6 +58,17 @@ function copyViaExec(text: string, host: HTMLElement): boolean {
   return ok;
 }
 
+/**
+ * Pasted text without the bytes that start an escape sequence (ESC, and CSI's
+ * one-byte form). Copied text can carry them unseen; an ESC[201~ in it would
+ * end the bracketed paste, and what follows would reach the CLI as typed keys,
+ * Enter included. The daemon does the same (promptInput.ts).
+ */
+export function stripEscapes(text: string): string {
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/[\x1b\x9b]/g, '');
+}
+
 /** What pasting needs from the terminal. */
 export interface PasteTarget {
   /** xterm's `paste`: wraps in bracketed-paste sequences when the CLI asked. */
@@ -77,7 +88,8 @@ export function pasteText(
   text: string,
 ): void {
   if (!codexKeyEvents) {
-    target.paste(text);
+    const clean = stripEscapes(text);
+    if (clean) target.paste(clean);
     return;
   }
   const data = encodePasteForCodex(text);
@@ -92,8 +104,8 @@ export function pasteText(
  * xterm.js attaches its own paste handler to the helper textarea at target
  * level. By the time the event reaches any element above it on bubble, xterm
  * has typically consumed it. We peek here first; only the cases we actually
- * want to override (file paths from the OS clipboard, codex on Windows) are
- * hijacked, everything else falls through to xterm normally — which routes
+ * want to override (file paths from the OS clipboard, codex on Windows, text
+ * with escape bytes in it) are hijacked, everything else falls through to xterm normally — which routes
  * through `term.paste()` so xterm wraps the text in bracketed-paste escape
  * sequences (CSI 200~ … 201~) when the CLI has enabled bracketed paste mode.
  * Claude / agy rely on those brackets to render the "[Pasted text #N +N
@@ -130,7 +142,8 @@ export function createPasteHandler(opts: {
     // textarea has focus — the proxy's bracketed paste and xterm's own
     // (newline → CR) both send Enter keys that codex can take as submit.
     const plain = ev.clipboardData?.getData('text/plain');
-    if (plain && opts.codexPasteActive()) {
+    // Text with escape bytes goes the same way: xterm would paste them as is.
+    if (plain && (opts.codexPasteActive() || stripEscapes(plain) !== plain)) {
       ev.preventDefault();
       ev.stopPropagation();
       opts.paste(plain);

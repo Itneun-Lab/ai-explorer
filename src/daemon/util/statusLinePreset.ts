@@ -101,14 +101,30 @@ function pruneBackups(path: string): void {
 /** A temp name of its own: another process or an earlier crash cannot clash. */
 const tempName = (path: string): string => `${path}.aie-tmp-${process.pid}-${randomBytes(4).toString('hex')}`;
 
+/** A symbolic link, or a file with another name too (hard link). */
+function isLinked(path: string): boolean {
+  try {
+    const st = lstatSync(path);
+    return st.isSymbolicLink() || st.nlink > 1;
+  } catch {
+    return false;
+  }
+}
+
 /** Write `text` to `path`, keeping the old content as `<path>.aie-bak-<time>`
- *  when it differs. Temp file + rename so a crash never leaves half a file. */
+ *  when it differs. Temp file + rename so a crash never leaves half a file —
+ *  except for a link (settings kept in a dotfiles folder), which the rename
+ *  would replace by a plain file: that is written in place. */
 function writeWithBackup(path: string, text: string, now: Date): void {
   const old = read(path);
   if (old === text) return;
   if (old !== null) {
     writeFileSync(backupPath(path, now), old);
     pruneBackups(path);
+  }
+  if (old !== null && isLinked(path)) {
+    writeFileSync(path, text);
+    return;
   }
   const tmp = tempName(path);
   try {

@@ -161,6 +161,26 @@ describe.skipIf(!win)('aie-signal.exe', () => {
     expect(readFileSync(out, 'utf8')).toBe(`pre|${payload}`);
   });
 
+  it('codex notify never goes through cmd.exe: the answer text could run as a command', async () => {
+    const mark = join(dir, 'injected.txt');
+    const ran = join(dir, 'bat-ran.txt');
+    const bat = join(dir, 'user notify.cmd');
+    writeFileSync(bat, `@echo off\r\necho ran> "${ran}"\r\n`);
+    const payload = `{"last-assistant-message":"x \\" & echo hi> \\"${mark.replace(/\\/g, '/')}\\" & rem "}`;
+    for (const chain of [[bat], [`${bat}. `], ['cmd', '/c', bat], [process.env['ComSpec'] ?? 'cmd.exe', '/c', bat]]) {
+      received = [];
+      const r = await run(['codex', 'notify', payload], { env: { AIE_SIGNAL_CHAIN: JSON.stringify(chain) } });
+      expect(r.code).toBe(0);
+      await lastLine(); // our own signal still goes out
+      expect(existsSync(mark), chain.join(' ')).toBe(false);
+      expect(existsSync(ran), chain.join(' ')).toBe(false);
+    }
+    // One command line is cmd.exe's by definition; codex never gives one.
+    await run(['codex', 'notify', payload], { env: { AIE_SIGNAL_CHAIN: JSON.stringify(`"${bat}"`) } });
+    expect(existsSync(mark)).toBe(false);
+    expect(existsSync(ran)).toBe(false);
+  });
+
   it('a chain that cannot run, or is not valid, changes nothing', async () => {
     for (const chain of [JSON.stringify(['no-such-command-xyz']), 'not json', '[1,2]', '[]', '"']) {
       const r = await run(['agy', 'title'], { stdin: '{}', env: { AIE_SIGNAL_CHAIN: chain } });

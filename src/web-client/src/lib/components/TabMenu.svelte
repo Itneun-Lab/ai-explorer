@@ -33,7 +33,7 @@
     /** The open menu: the tab and where it opens; null = closed. */
     menu: { sid: string; x: number; y: number } | null;
     onMenuClose: () => void;
-    /** The menu was closed with Esc: give the keyboard back to the terminal
+    /** The menu was closed with Esc or its item clicked: give the keyboard back to the terminal
      *  (the right-click left it on the tab, so typing went nowhere). */
     onMenuEscape?: (() => void) | undefined;
     /** A tab's terminal size, for 탭 다시 시작. */
@@ -153,7 +153,7 @@
 </script>
 
 {#if menu && items.length > 0}
-  <ContextMenu x={menu.x} y={menu.y} {items} onSelect={(a) => void onSelect(a as TabMenuAction)} onClose={onMenuClose} onEscape={onMenuEscape} />
+  <ContextMenu x={menu.x} y={menu.y} {items} onSelect={(a) => void onSelect(a as TabMenuAction)} onClose={onMenuClose} onKeyboardBack={onMenuEscape} />
 {/if}
 
 {#if renaming}

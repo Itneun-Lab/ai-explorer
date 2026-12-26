@@ -98,6 +98,16 @@ export function noticeText(n: { kind: ScheduleNoticeKind; name: string; label: s
   }
 }
 
+/** Several notices as one: Windows shows only the last of notifications sent
+ *  together, and cuts a tray balloon off at 255 characters and at 4 lines on
+ *  screen. So the count comes first, and the details in brackets are left out. */
+export function joinNotices(texts: readonly string[], max = 250): string {
+  if (texts.length < 2) return texts[0] ?? '';
+  const lines = [`예약 알림 ${texts.length}건`, ...texts.map((t) => t.replace(/\s*\([^()]*\)$/, ''))];
+  while (lines.length > 2 && lines.join('\n').length > max) lines.pop();
+  return lines.join('\n');
+}
+
 /** A tab's clock mark: "예약: 매일 22:03 · 다음 오늘 오후 10:03" (several joined). */
 export function markTitle(list: readonly ScheduleView[], now: number): string {
   return list.map((s) => `예약: ${whenText(s)}${s.nextAt ? ` · 다음 ${nextClock(s.nextAt, now)}` : ''}`).join('\n');

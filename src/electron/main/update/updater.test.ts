@@ -196,3 +196,35 @@ describe('Updater.start', () => {
     u.stop();
   });
 });
+
+describe('a download that fails', () => {
+  const H = 3600_000;
+  it('is tried again after an hour, not a day, then less and less often', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    gh.sha = 'b'.repeat(64);
+    const { u } = make();
+    /** Time passes, but not during a check (its file writes are real). */
+    const pass = async (ms: number): Promise<void> => {
+      for (let t = 0; t < ms; t += 60_000) {
+        vi.advanceTimersByTime(60_000);
+        while ((u as unknown as { running: unknown }).running) await new Promise((r) => setImmediate(r));
+      }
+    };
+    const downloads = (): number => { const n = calls.filter((c) => c.endsWith('.exe')).length; calls = []; return n; };
+    u.start();
+    await pass(2 * 60_000);
+    expect(downloads()).toBe(1);
+    expect(store.read().lastCheckAt).toBeUndefined();
+    await pass(1.5 * H);
+    expect(downloads()).toBe(1);
+    await pass(22 * H);          // 2, 4, 8 hours apart
+    expect(downloads()).toBe(3);
+    u.stop();
+  });
+
+  it('counts as a check once it worked', async () => {
+    const { u } = make();
+    await u.check();
+    expect(store.read().lastCheckAt).toBeGreaterThan(0);
+  });
+});

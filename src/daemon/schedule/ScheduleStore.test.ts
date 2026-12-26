@@ -125,13 +125,17 @@ describe('ScheduleStore', () => {
     store.insertRun(run({ scheduleId: 'm', scheduleName: '수동', manual: true }));
     store.insertRun(run({ scheduleId: 'd', outcome: 'delivered' }));
     const res = store.failWaiting('앱이 종료되어 중단됨');
-    expect(res).toEqual({ failed: 3, disabledOnce: ['한 번'] });
+    expect(res).toEqual([
+      { name: '야간 시험', label: 'ai-explorer-web', turnedOff: false },
+      { name: '한 번', label: 'ai-explorer-web', turnedOff: true },
+      { name: '수동', label: 'ai-explorer-web', turnedOff: false },
+    ]);
     expect(store.listRuns(10).filter((r) => r.outcome === 'waiting')).toHaveLength(0);
     expect(store.listRuns(10).filter((r) => r.outcome === 'failed').every((r) => r.reason === '앱이 종료되어 중단됨')).toBe(true);
     expect(store.get('o')?.enabled).toBe(false);
     expect(store.get('m')?.enabled).toBe(true);
     expect(store.get('d')?.enabled).toBe(true);
-    expect(store.failWaiting('x')).toEqual({ failed: 0, disabledOnce: [] });
+    expect(store.failWaiting('x')).toEqual([]);
   });
 });
 

@@ -4,6 +4,7 @@
   import { DEFAULT_TERMINAL_FONT_SIZE, clampLineHeight, normalizeFontFamily } from '../terminal/appearance';
   import { isStandby, type SessionRow } from '../api/types';
   import { standbyFocus } from '../stores/standbyFocus.svelte';
+  import { typingElsewhere } from '../terminal/keyboard';
 
   /**
    * A closed tab's place on screen: its last screen, faintly, behind a card
@@ -70,10 +71,7 @@
     void standbyFocus.tick;
     if (!keyed || !standby || !el) return;
     if (overlayOpen()) return;
-    const a = document.activeElement as HTMLElement | null;
-    if (a && a !== document.body && !a.closest('.terminal-container')
-      && (a.tagName === 'INPUT' || a.tagName === 'SELECT' || a.tagName === 'TEXTAREA'
-        || a.isContentEditable || a.closest('[role="dialog"], [role="menu"], [role="listbox"]'))) return;
+    if (typingElsewhere()) return;
     el.focus({ preventScroll: true });
   });
 

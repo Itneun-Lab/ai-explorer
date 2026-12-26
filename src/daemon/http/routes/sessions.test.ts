@@ -203,6 +203,23 @@ describe('sessions open-folder', () => {
   });
 });
 
+describe('sessions open-log-folder', () => {
+  it('409 for an unknown tab, and when the log folder is gone; a path is never taken from the request', async () => {
+    const { server, sm, auth, close } = setup();
+    try {
+      const post = (id: string) => server.inject({ method: 'POST', url: `/api/sessions/${id}/open-log-folder`, headers: auth });
+      const missing = await post('missing');
+      expect(missing.statusCode).toBe(409);
+      expect(missing.json()).toEqual({ error: 'session not found' });
+      const id = sm.create({ tool: 'claude', cwd: '.', cols: 80, rows: 24 });
+      vi.spyOn(sm, 'logDirOf').mockReturnValue(join(root, 'no-such-log'));
+      const gone = await post(id);
+      expect(gone.statusCode).toBe(409);
+      expect(gone.json()).toEqual({ error: 'path does not exist' });
+    } finally { await close(); }
+  });
+});
+
 describe('sessions restart', () => {
   it('POST /api/sessions/:id/restart kills + respawns + returns the new id', async () => {
     const { server, sm, store, auth, close } = setup();

@@ -294,7 +294,7 @@ function isInteractive(meta: CodexMeta): boolean {
   return meta.originator === 'codex-tui' && (meta.source === undefined || meta.source === 'cli');
 }
 
-function sameFolder(a: string, b: string): boolean {
+export function sameFolder(a: string, b: string): boolean {
   const norm = (p: string): string => {
     let s = p.replace(/\//g, '\\').replace(/^\\\\\?\\/, '');
     while (s.length > 3 && s.endsWith('\\')) s = s.slice(0, -1);

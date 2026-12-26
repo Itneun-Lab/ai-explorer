@@ -21,6 +21,16 @@ describe('installer/setup.iss', () => {
     expect(/^RedirectionGuard=(.+)$/m.exec(iss)?.[1]?.trim()).toBe('no');
   });
 
+  it('puts the app folder on the user PATH through SetUserPath only, and never as a plain string', () => {
+    // {olddata};{app} added the folder again on every update, and a plain
+    // string stops %USERPROFILE%\… entries from working.
+    expect(iss).not.toMatch(/^Root: .*Subkey: "Environment"/m);
+    expect(iss).not.toMatch(/RegWriteStringValue\(HKEY_CURRENT_USER, 'Environment'/);
+    expect(iss.match(/RegWriteExpandStringValue\(HKEY_CURRENT_USER, 'Environment', 'Path'/g)).toHaveLength(1);
+    expect(iss).toMatch(/CurStep = ssInstall then SetUserPath\(True\)/);
+    expect(iss).toMatch(/CurUninstallStep = usUninstall then SetUserPath\(False\)/);
+  });
+
   it('only cleans up leftovers inside the app folder, never what the app still uses', () => {
     const names = [...iss.matchAll(/^Type: (?:files|filesandordirs); Name: "(.+)"$/gm)].map((m) => m[1]!);
     expect(names.length).toBeGreaterThan(0);

@@ -130,3 +130,16 @@ describe('GroupsStore — 그룹 닫기 / 최근 그룹 열기', () => {
     await expect(store.rename('n', '그룹 1')).rejects.toThrow('이미 사용 중인 그룹 이름입니다.');
   });
 });
+
+describe('GroupsStore — changing a group’s split', () => {
+  it('leaves the maximized and focused slot alone when another group is on screen', async () => {
+    const { store } = await loaded([grp('a', 1), grp('b', 2)], []);
+    store.show({ kind: 'group', id: 'a' });
+    store.maximizedSlot = 3;
+    store.focusedSlot = 3;
+    await store.setLayout('b', 'two');
+    expect([store.maximizedSlot, store.focusedSlot]).toEqual([3, 3]);
+    await store.setLayout('a', 'two');
+    expect([store.maximizedSlot, store.focusedSlot]).toEqual([null, 0]);
+  });
+});

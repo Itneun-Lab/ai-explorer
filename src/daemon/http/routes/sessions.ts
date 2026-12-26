@@ -258,6 +258,15 @@ export function registerSessionRoutes(f: FastifyInstance, deps: SessionRoutesDep
     },
   );
 
+  f.post<{ Params: { id: string } }>(
+    '/api/sessions/:id/open-log-folder',
+    async (req, reply) => {
+      const r = sm.openLogFolder(req.params.id);
+      if (!r.ok) return reply.code(409).send({ error: r.reason ?? 'cannot open' });
+      return { ok: true };
+    },
+  );
+
   // "탭 다시 시작" — kill the live PTY and respawn in the same cwd with the
   // same metadata. Body carries the current pane cell dimensions and yolo
   // flag because the new PTY needs them at spawn (resize comes later via

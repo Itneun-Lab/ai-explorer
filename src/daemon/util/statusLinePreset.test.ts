@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -379,5 +379,21 @@ describe('a settings file that cannot be read or written', () => {
     expect(() => applyStatusLine('claude', { paths, hasPwsh: false, now })).toThrow();
     expect(file(paths.claudeDir, 'statusline.ps1')).toBe('Write-Host my own line');
     expect(existsSync(join(paths.claudeDir, '.aie-statusline-original.json'))).toBe(false);
+  });
+});
+
+describe('a settings file that is a link', () => {
+  it('is written through (the link and its other name both keep working), with a backup', () => {
+    mkdirSync(paths.claudeDir, { recursive: true });
+    const settings = join(paths.claudeDir, 'settings.json');
+    const shared = join(root, 'dotfiles-settings.json');
+    writeFileSync(shared, JSON.stringify({ model: 'opus' }));
+    linkSync(shared, settings);
+    applyStatusLine('claude', { paths, hasPwsh: true, now });
+    expect(file(shared)).toBe(file(settings));
+    expect(JSON.parse(file(shared))).toMatchObject({ model: 'opus', statusLine: { type: 'command' } });
+    expect(lstatSync(settings).nlink).toBe(2);
+    const bak = readdirSync(paths.claudeDir).find((n) => n.startsWith('settings.json.aie-bak-'))!;
+    expect(JSON.parse(file(paths.claudeDir, bak))).toEqual({ model: 'opus' });
   });
 });

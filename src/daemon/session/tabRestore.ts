@@ -3,9 +3,11 @@ import type { TabModel } from '../../shared/tabModel.js';
 import type { MetadataStore } from '../store/MetadataStore.js';
 import type { Clock, SessionRow } from '../types/session.js';
 import { planConversation } from './conversationPlan.js';
+import { sameFolder } from './conversationTracker.js';
 import {
   WORK_TOOLS, type ConversationDeps, type CreateRequest, type ReplaceOrigin,
 } from './sessionTypes.js';
+import { CONVERSATION_ID } from './shellResolver.js';
 
 /** The size the replacement tab starts at (and the yolo choice of the caller). */
 export interface TabDim { cols: number; rows: number; yoloMode?: boolean }
@@ -14,7 +16,7 @@ export interface TabDim { cols: number; rows: number; yoloMode?: boolean }
 export interface TabRestoreHost {
   store: Pick<
     MetadataStore,
-    'getSession' | 'replacePaneActive' | 'updateLastSeen' | 'discardOrphan' | 'updatePinnedAt' | 'updateTabNote'
+    'getSession' | 'listSessions' | 'replacePaneActive' | 'updateLastSeen' | 'discardOrphan' | 'updatePinnedAt' | 'updateTabNote'
   >;
   now: Clock;
   conversations: ConversationDeps | undefined;
@@ -116,6 +118,23 @@ export class TabRestorer {
     return plan.start?.mode === 'resume';
   }
 
+  /** Whether "the newest conversation of the folder" (codex resume --last,
+   *  agy --continue), which `old` falls back to with no id of its own, may be
+   *  the one another open tab of the folder is known to be in. `old` then
+   *  starts a new one: two CLIs on one conversation overwrite each other. */
+  private newestIsAnothers(old: SessionRow): boolean {
+    const plain = (r: SessionRow): boolean => (r.command ?? r.tool).toLowerCase() === r.tool;
+    if ((old.tool !== 'codex' && old.tool !== 'agy') || !plain(old)) return false;
+    if (old.cliSessionId && CONVERSATION_ID.test(old.cliSessionId)) return false;
+    try {
+      return [...this.host.store.listSessions('running'), ...this.host.store.listSessions('orphaned')].some((r) =>
+        r.id !== old.id && r.tool === old.tool && plain(r) && sameFolder(r.cwd, old.cwd)
+        && r.cliSessionId !== null && CONVERSATION_ID.test(r.cliSessionId));
+    } catch {
+      return false;
+    }
+  }
+
   acceptRestore(oldId: string, dim: TabDim, origin: ReplaceOrigin = 'client'): string | null {
     const live = this.liveReplacement(oldId);
     if (live) return live;
@@ -129,7 +148,8 @@ export class TabRestorer {
   private restoreRow(old: SessionRow, dim: TabDim, strict: boolean): string {
     const oldId = old.id;
     // Resume the tab's own conversation when its id is known (planConversation),
-    // else the newest one in this cwd — claude --continue, codex resume --last.
+    // else the newest one in this cwd — claude --continue, codex resume --last
+    // (unless that is another tab's: newestIsAnothers).
     // The restored tab is the same tab to the user — same 세로탭 slot.
     const req = this.replacementRequest(old, dim, { conversationId: old.cliSessionId, sameSlot: true, strict });
     // The same tab to the user: same place in the tab bar.
@@ -208,7 +228,8 @@ export class TabRestorer {
     opts: { conversationId: string | null; sameSlot: boolean; strict: boolean; model?: TabModel },
   ): CreateRequest {
     const req: CreateRequest = {
-      tool: old.tool, cwd: old.cwd, cols: dim.cols, rows: dim.rows, resume: true, conversationId: opts.conversationId,
+      tool: old.tool, cwd: old.cwd, cols: dim.cols, rows: dim.rows, conversationId: opts.conversationId,
+      resume: opts.strict || !this.newestIsAnothers(old),
     };
     if (opts.sameSlot) { req.groupId = old.groupId; req.groupSlot = old.groupSlot; }
     if (opts.strict) req.strictConversation = true;

@@ -1,15 +1,17 @@
 <script lang="ts">
   import { onEscRelease } from '../escRelease';
+  import { giveKeyboardBack } from '../terminal/keyboard';
   import type { Snippet } from 'svelte';
 
-  let { x, y, items, onSelect, onClose, onEscape, extra, extraAt }:
+  let { x, y, items, onSelect, onClose, onKeyboardBack, extra, extraAt }:
     { x: number; y: number;
       items: { label: string; action: string; danger?: boolean }[];
       onSelect: (action: string) => void;
       onClose: () => void;
-      /** Closed with Esc: nothing was clicked, so the keyboard is still on
-       *  whatever was right-clicked (a tab). The screen gives it back. */
-      onEscape?: (() => void) | undefined;
+      /** Closed with Esc, or an item clicked that opened nothing: the
+       *  keyboard is on whatever was right-clicked (a tab), or nowhere. The
+       *  screen gives it back to its terminal. */
+      onKeyboardBack?: (() => void) | undefined;
       /** Extra content (e.g. colour swatches), placed before items[extraAt] (default: last). */
       extra?: Snippet | undefined;
       extraAt?: number | undefined; } = $props();
@@ -37,7 +39,14 @@
   function onKey(e: KeyboardEvent): void {
     if (e.key !== 'Escape') return;
     onClose();
-    if (onEscape) onEscRelease(onEscape);
+    if (onKeyboardBack) onEscRelease(onKeyboardBack);
+  }
+
+  function pick(e: MouseEvent, action: string): void {
+    onSelect(action);
+    onClose();
+    // Not when picked with Enter (detail 0): held, it would repeat into the CLI.
+    if (onKeyboardBack && e.detail > 0) giveKeyboardBack(onKeyboardBack);
   }
 </script>
 
@@ -46,7 +55,7 @@
 <div class="menu" bind:this={el} style:left={`${left}px`} style:top={`${top}px`} onclick={(e) => e.stopPropagation()} role="menu">
   {#each items as item, i}
     {#if extra && i === at}<div class="sep"></div>{@render extra()}<div class="sep"></div>{/if}
-    <button class:danger={item.danger} onclick={() => { onSelect(item.action); onClose(); }}>
+    <button class:danger={item.danger} onclick={(e) => pick(e, item.action)}>
       {item.label}
     </button>
   {/each}

@@ -414,6 +414,17 @@ describe('TerminalInstance — paste', () => {
     expect(term.pasted).toEqual([]);
   });
 
+  it('takes the escape bytes out of pasted text, or it could end the bracketed paste itself', () => {
+    const term = make();
+    const ev = pasteEvent({ text: 'a\x1b[201~\rb\x9b201~c' }, term.textarea!);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(term.pasted).toEqual(['a[201~\rb201~c']);
+    // Nothing left to paste: no empty bracketed paste either.
+    const only = pasteEvent({ text: '\x1b' }, term.textarea!);
+    expect(only.defaultPrevented).toBe(true);
+    expect(term.pasted).toHaveLength(1);
+  });
+
   it('ignores pastes outside its own container', () => {
     const term = make();
     const other = document.createElement('input');

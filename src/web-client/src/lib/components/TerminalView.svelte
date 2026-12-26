@@ -5,9 +5,16 @@
   import { wsStore } from '../stores/wsStore.svelte';
   import { settingsStore } from '../stores/settingsStore.svelte';
   import { sessionsStore } from '../stores/sessionsStore.svelte';
+  import { typingElsewhere } from '../terminal/keyboard';
   import { DEFAULT_TERMINAL_SCROLLBACK } from '../constants';
 
-  let { sid }: { sid: string } = $props();
+  let { sid, takesKeyboard = () => false }: {
+    sid: string;
+    /** Asked as the terminal is made: is this the tab the user is on? Later
+     *  changes are the parent's focus effect's; that may have run before
+     *  this terminal existed, so it can't cover the start. */
+    takesKeyboard?: () => boolean;
+  } = $props();
 
   let containerEl: HTMLDivElement;
   let inst: TerminalInstance | null = null;
@@ -34,11 +41,12 @@
   function rebuild(): void {
     rebuiltAt = Date.now();
     broken = false;
-    const focused = document.activeElement;
+    // Its input box goes with the old terminal: the new one takes the
+    // keyboard only if that is where it was.
+    const typing = containerEl.contains(document.activeElement);
     teardown();
     setup();
-    // A new terminal takes the focus; only the one being typed into may.
-    if (focused instanceof HTMLElement && focused.isConnected && focused !== document.body) focused.focus();
+    if (typing) inst?.focus();
     announceRendererChange(sid); // same as a renderer change: fit it again
   }
 
@@ -113,6 +121,8 @@
     rebuiltAt = null;
     teardown();
     setup();
+    // untrack: a change of focus must not make the terminal anew.
+    if (untrack(() => takesKeyboard()) && !typingElsewhere()) inst?.focus();
     return teardown;
   });
 

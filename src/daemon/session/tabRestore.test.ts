@@ -12,7 +12,9 @@ const row = (over: Partial<SessionRow>): SessionRow => ({
 type Store = TabRestoreHost['store'];
 
 /** A host whose database calls can be made to throw, one by one. */
-function setup(status: SessionRow['status'], broken: Partial<Record<keyof Store, boolean>> = {}) {
+function setup(
+  status: SessionRow['status'], broken: Partial<Record<keyof Store, boolean>> = {}, others: SessionRow[] = [],
+) {
   const old = row({ status });
   const calls: string[] = [];
   const guard = <A extends unknown[]>(name: keyof Store, fn: (...a: A) => unknown) => (...a: A): unknown => {
@@ -21,6 +23,7 @@ function setup(status: SessionRow['status'], broken: Partial<Record<keyof Store,
     return fn(...a);
   };
   const store = {
+    listSessions: guard('listSessions', (st: string) => [old, ...others].filter((r) => r.status === st)),
     getSession: guard('getSession', (id: string) => (id === 'old' ? old : id === 'new' ? row({ id: 'new', status: 'running' }) : undefined)),
     replacePaneActive: guard('replacePaneActive', () => undefined),
     updateLastSeen: guard('updateLastSeen', () => true),
@@ -153,5 +156,44 @@ describe('TabRestorer: the tab\'s model and effort', () => {
     expect(req).toMatchObject({ conversationId: 'c1', resume: true });
     expect(req).not.toHaveProperty('groupId');
     expect(req).not.toHaveProperty('yoloMode');
+  });
+});
+
+describe('TabRestorer: a tab with no conversation yet beside another tab of its folder', () => {
+  const U = '11111111-2222-4333-8444-555555555555';
+  const request = (host: TabRestoreHost) => (host.create as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
+  const start = (how: 'restart' | 'acceptRestore', old: Partial<SessionRow>, others: SessionRow[], broken = {}) => {
+    const s = setup(how === 'restart' ? 'running' : 'orphaned', broken, others);
+    Object.assign(s.host.store.getSession('old') as SessionRow, old);
+    expect(s.restorer[how]('old', dim)).toBe('new');
+    return request(s.host);
+  };
+  const other = (over: Partial<SessionRow> = {}): SessionRow =>
+    row({ id: 'twin', tool: 'codex', cwd: 'c:/WORK/', status: 'running', cliSessionId: U, ...over });
+
+  it.each(['restart', 'acceptRestore'] as const)('%s: codex and agy start a new conversation, not the other tab’s', (how) => {
+    for (const tool of ['codex', 'agy'] as const) {
+      for (const status of ['running', 'orphaned'] as const) {
+        expect(start(how, { tool }, [other({ tool, status })])).toMatchObject({ tool, resume: false });
+      }
+    }
+  });
+
+  it('continues the newest one as before when no other tab is known to own it', () => {
+    expect(start('restart', { tool: 'codex' }, [])).toMatchObject({ resume: true });
+    expect(start('restart', { tool: 'codex' }, [other({ cwd: 'C:\\other' })])).toMatchObject({ resume: true });
+    expect(start('restart', { tool: 'codex' }, [other({ tool: 'agy' })])).toMatchObject({ resume: true });
+    expect(start('restart', { tool: 'codex' }, [other({ cliSessionId: null })])).toMatchObject({ resume: true });
+    expect(start('restart', { tool: 'codex' }, [other({ status: 'exited' })])).toMatchObject({ resume: true });
+  });
+
+  it('a tab that knows its own conversation, and a claude tab, are as before', () => {
+    const V = '99999999-8888-4777-8666-555555555555';
+    expect(start('restart', { tool: 'codex', cliSessionId: V }, [other()])).toMatchObject({ resume: true, conversationId: V });
+    expect(start('restart', { tool: 'claude' }, [other({ tool: 'claude' })])).toMatchObject({ resume: true });
+  });
+
+  it('still restarts when the other tabs cannot be read', () => {
+    expect(start('restart', { tool: 'codex' }, [other()], { listSessions: true })).toMatchObject({ resume: true });
   });
 });

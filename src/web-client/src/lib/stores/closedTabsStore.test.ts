@@ -18,3 +18,27 @@ describe('ClosedTabsStore', () => {
     expect(s.pop()?.name).toBe('n24');
   });
 });
+
+describe('ClosedTabsStore.putBack', () => {
+  const tab = (name: string) => ({ tool: 'claude' as const, name, cwd: `/${name}`, paneId: 'pane-only', label: name });
+
+  it('a tab that could not be reopened is next again; failing twice, it lets the others go first', () => {
+    const s = new ClosedTabsStore();
+    s.push(tab('a')); s.push(tab('b')); s.push(tab('gone'));
+    s.putBack(s.pop()!);
+    expect(s.buf.map((t) => t.name)).toEqual(['a', 'b', 'gone']);
+    s.putBack(s.pop()!);
+    expect(s.buf.map((t) => t.name)).toEqual(['gone', 'a', 'b']);
+    expect(s.pop()?.name).toBe('b');
+  });
+
+  it('never holds more than the limit', () => {
+    const s = new ClosedTabsStore();
+    for (let i = 0; i < 20; i++) s.push(tab(`n${i}`));
+    const t = s.pop()!;
+    s.push(tab('x'));
+    s.putBack(t);
+    expect(s.size).toBe(20);
+    expect(s.pop()?.name).toBe('n19');
+  });
+});

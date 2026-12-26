@@ -57,6 +57,8 @@ export interface ContextMonitorDeps {
 }
 
 interface Entry {
+  /** The conversation the file is of. */
+  cli: string;
   file: string;
   mtimeMs: number;
   size: number;
@@ -65,8 +67,8 @@ interface Entry {
 
 export class ContextMonitor {
   private readonly entries = new Map<string, Entry>();
-  /** codex tabs whose file wasn't found: when to look again. */
-  private readonly lookupAt = new Map<string, number>();
+  /** codex tabs whose conversation's file wasn't found: when to look again. */
+  private readonly lookupAt = new Map<string, { cli: string; at: number }>();
   private readonly listeners = new Set<(item: ContextItem) => void>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private offWork: (() => void) | null = null;
@@ -134,7 +136,7 @@ export class ContextMonitor {
     if (!c) { this.drop(id); return; }
     const prev = this.entries.get(id);
     const item: ContextItem = { id, used: c.used, window: c.window, at: c.at };
-    this.entries.set(id, { file: '', mtimeMs: c.at, size: 0, item });
+    this.entries.set(id, { cli: '', file: '', mtimeMs: c.at, size: 0, item });
     if (!prev?.item || prev.item.used !== item.used || prev.item.window !== item.window) this.emit(item);
   }
 
@@ -159,20 +161,22 @@ export class ContextMonitor {
     const item: ContextItem | null = use
       ? { id: r.id, used: use.used, window: use.window, at: st.mtimeMs }
       : prev && prev.file === file ? prev.item : null;
-    this.entries.set(r.id, { file, mtimeMs: st.mtimeMs, size: st.size, item });
+    this.entries.set(r.id, { cli, file, mtimeMs: st.mtimeMs, size: st.size, item });
     const before = prev && prev.file === file ? prev.item : null;
     if (item && (!before || before.used !== item.used || before.window !== item.window)) this.emit(item);
     else if (!item && prev?.item) this.emit(removed(r.id));
   }
 
   private async codexPath(id: string, cli: string): Promise<string | null> {
-    const known = this.entries.get(id)?.file;
-    if (known) return known;
+    // Only for the same conversation: /new and /resume move the tab to another.
+    const known = this.entries.get(id);
+    if (known && known.cli === cli) return known.file;
     const now = this.deps.now();
-    if (now < (this.lookupAt.get(id) ?? 0)) return null;
+    const wait = this.lookupAt.get(id);
+    if (wait && wait.cli === cli && now < wait.at) return null;
     let file: string | null = null;
     try { file = await this.deps.codexFile(cli); } catch { file = null; }
-    if (file === null) this.lookupAt.set(id, now + CODEX_LOOKUP_RETRY_MS);
+    if (file === null) this.lookupAt.set(id, { cli, at: now + CODEX_LOOKUP_RETRY_MS });
     else this.lookupAt.delete(id);
     return file;
   }

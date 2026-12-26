@@ -304,8 +304,9 @@ export class TerminalInstance implements GpuUser {
       el.parentElement?.dispatchEvent(new MouseEvent('mousedown', ev));
     };
     el.addEventListener('mousedown', this.focusClickGuard, true);
-    // Initial focus so the user can start typing without clicking first.
-    this.proxyInput.focus();
+    // No focus here: a tab opened or moved in the background makes its
+    // terminal too. Whoever shows it decides (TerminalView's takesKeyboard,
+    // Pane's and GroupSlot's focus effects).
 
     // Clipboard:
     //   Ctrl+C / Ctrl+Shift+C → copy the current xterm selection. In AI tabs

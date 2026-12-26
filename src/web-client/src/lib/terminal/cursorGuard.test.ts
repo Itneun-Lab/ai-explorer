@@ -39,7 +39,8 @@ describe('CursorGuard — show-cursor hold-back', () => {
     g.push(`A${SHOW}${ESC}[0 q`);
     // frame B 15ms later: hide, move cursor home, show
     const out = g.push(`${HIDE}${ESC}[26;3H${SHOW}`);
-    expect(out).toBe(`${HIDE}${ESC}[26;3H`);   // frame A's show never reached xterm
+    // frame A's show never reached xterm (its cursor shape did: that is state)
+    expect(out).toBe(`${ESC}[2 q${HIDE}${ESC}[26;3H`);
     expect(timers).toHaveLength(1);              // only frame B's tail is pending
     fire();
     expect(emitted).toEqual([SHOW]);
@@ -230,5 +231,13 @@ describe('CursorGuard — hold-back off (claude tabs)', () => {
   it('still neutralizes blinking DECSCUSR when blink is off', () => {
     const g = new CursorGuard({ blinkAllowed: () => false, emit: () => {}, holdShow: false });
     expect(g.push(`x${SHOW}${ESC}[0 q`)).toBe(`x${SHOW}${ESC}[2 q`);
+  });
+});
+
+describe('CursorGuard — what a dropped tail still delivers', () => {
+  it('cursor moves, colours and the cursor shape, in order', () => {
+    const { g } = harness();
+    g.push(`a${SHOW}${ESC}[0m${ESC}[5;7H${ESC}[4 q${ESC}(B${SYNC_END}`);
+    expect(g.push(`${HIDE}b`)).toBe(`${ESC}[0m${ESC}[5;7H${ESC}[4 q${ESC}(B${HIDE}b`);
   });
 });

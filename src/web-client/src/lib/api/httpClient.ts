@@ -367,6 +367,10 @@ export class HttpClient {
     await this.fetchJson(`/api/sessions/${encodeURIComponent(id)}/open-folder`, { method: 'POST' });
   }
 
+  async openLogFolder(id: string): Promise<void> {
+    await this.fetchJson(`/api/sessions/${encodeURIComponent(id)}/open-log-folder`, { method: 'POST' });
+  }
+
 
   /** One CLI's account usage (사용량 패널). The daemon keeps a reading 5
    *  minutes; refresh asks again (at most every 15 s). */

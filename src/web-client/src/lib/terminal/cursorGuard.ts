@@ -61,14 +61,10 @@ const CONTROL_ONLY = new RegExp(
   + ')*$',
 );
 
-/** The DEC private-mode switches (`ESC[?…h` / `ESC[?…l`) in a withheld tail,
- *  minus the show-cursor itself and the synchronized-output end. */
-function privateModes(tail: string): string {
-  let out = '';
-  for (const m of tail.matchAll(/\x1b\[\?[0-9;]*[hl]/g)) {
-    if (m[0] !== SHOW && m[0] !== SYNC_END) out += m[0];
-  }
-  return out;
+/** A withheld tail minus the show-cursor itself and the synchronized-output
+ *  end. The tail is control sequences only, so nothing else can match. */
+function withoutShow(tail: string): string {
+  return tail.replaceAll(SHOW, '').replaceAll(SYNC_END, '');
 }
 
 /** Incomplete trailing CSI (or a lone ESC) that the next chunk will finish. */
@@ -159,12 +155,12 @@ export class CursorGuard {
         prefix = held;
         this.shownPos = this.heldPos;
       } else {
-        // Only the show is pointless. Mode switches that rode along in the
-        // tail (ConPTY: `show, ESC[?1049l` after leaving the alternate
-        // screen; bracketed paste, mouse modes …) are state, not paint — losing
-        // one leaves xterm in the wrong mode for good. The sync end is the
-        // exception: dropping it just merges two frames.
-        prefix = privateModes(held);
+        // Only the show is pointless. What rode along in the tail (ConPTY:
+        // `show, ESC[?1049l` after leaving the alternate screen; bracketed
+        // paste, colours, cursor moves and shape …) is state, not paint —
+        // losing it leaves xterm in the wrong mode, colour or place. The sync
+        // end is the exception: dropping it just merges two frames.
+        prefix = withoutShow(held);
       }
     }
 

@@ -135,6 +135,30 @@ describe('ContextMonitor', () => {
     expect(mon.snapshot()).toEqual([]);
   });
 
+  it('follows a codex tab to its new conversation (/new), without waiting out the old one’s retry', async () => {
+    rows.push({ id: 'c1', tool: 'codex', cwd, command: 'codex', cliSessionId: A });
+    const fa = join(root, 'rollout-a.jsonl');
+    const fb = join(root, 'rollout-b.jsonl');
+    await writeFile(fa, codexLine(cinfo(180_000, 500, 400_000)) + '\n');
+    await writeFile(fb, codexLine(cinfo(3_000, 100, 400_000)) + '\n');
+    codexFiles.set(A, fa);
+    await mon.scan();
+    expect(mon.snapshot()[0]).toMatchObject({ used: 180_500 });
+
+    rows[0]!.cliSessionId = B;       // its file is not there yet: no value, not the old one
+    await mon.scan();
+    expect(mon.snapshot()).toEqual([]);
+    expect(got.at(-1)).toMatchObject({ id: 'c1', used: null });
+
+    rows[0]!.cliSessionId = A;       // B's retry wait does not hold back another conversation
+    await mon.scan();
+    expect(mon.snapshot()[0]).toMatchObject({ used: 180_500 });
+    codexFiles.set(B, fb);
+    rows[0]!.cliSessionId = B;
+    await mon.scan();
+    expect(mon.snapshot()[0]).toMatchObject({ used: 3_100 });
+  });
+
   it('reads the codex tab through the file lookup and retries a missing file later', async () => {
     rows.push({ id: 'c1', tool: 'codex', cwd, command: 'codex', cliSessionId: B });
     await mon.scan();

@@ -53,6 +53,18 @@ describe('the user\'s own commands', () => {
     expect(userCodexNotify(p)).toEqual({ kind: 'unknown' });
   });
 
+  it('codex: a notify that cmd.exe would read is left to codex (the answer text could run as a command)', () => {
+    const p = join(root, 'config.toml');
+    for (const first of ['C:\\t\\n.cmd', 'C:/t/N.BAT', 'n.cmd. ', 'cmd', 'CMD.EXE', 'C:\\Windows\\System32\\cmd.exe']) {
+      writeFileSync(p, `notify = ['${first}', 'x']\n`);
+      expect(userCodexNotify(p), first).toEqual({ kind: 'unknown' });
+    }
+    for (const first of ['C:\\t\\mycmd.exe', 'n.cmd.exe', 'cmdlet', 'python']) {
+      writeFileSync(p, `notify = ['${first}', 'x.cmd']\n`);
+      expect(userCodexNotify(p).kind, first).toBe('chain');
+    }
+  });
+
   it('agy: a title command is a chain, another kind of title is unknown', () => {
     const p = join(root, 'settings.json');
     expect(userAgyTitle(p)).toEqual({ kind: 'none' });

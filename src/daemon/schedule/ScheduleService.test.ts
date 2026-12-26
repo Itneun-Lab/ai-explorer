@@ -11,7 +11,7 @@ import { pasteBytes } from '../session/promptInput.js';
 import { ScheduleStore } from './ScheduleStore.js';
 import { ScheduleService, type ScheduleEvent, type ScheduleSessions } from './ScheduleService.js';
 import {
-  BUSY_RECHECK_MS, FIRST_TICK_AFTER_CLIENT_MS, FIRST_TICK_NO_CLIENT_MS, MAX_SCHEDULES, MAX_WAIT_MS, START_CHECK_MS,
+  BUSY_RECHECK_MS, CLOCK_BACK_HOLD_MS, FIRST_TICK_AFTER_CLIENT_MS, FIRST_TICK_NO_CLIENT_MS, MAX_SCHEDULES, MAX_WAIT_MS, START_CHECK_MS,
   TICK_MS, WATCH_AFTER_DONE_MS,
 } from './constants.js';
 
@@ -899,5 +899,81 @@ describe('prompts from outside (the remote web)', () => {
     sm.deliverThrows = true;
     await expect(svc.deliverOutside(t.id, 'hi', null)).rejects.toThrow('write failed');
     expect(svc.holdOf(t.id)).toBeNull();
+  });
+});
+
+describe('runs cut off by the last app exit', () => {
+  it('are told to the first client, and a one-time schedule says it was turned off', async () => {
+    const t = sm.addRow();
+    sm.setWork(t.id, 'working');
+    addDaily(t.id);
+    const once = svc.add({ name: '한 번만', prompt: 'x', at: '2026-12-07 22:03' }, t.id);
+    if (!once.ok) throw new Error(once.message);
+    await startWithClient();
+    vi.setSystemTime(at('2026-12-07T22:03'));
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+    expect(store.listRuns(5).map((r) => r.outcome)).toEqual(['waiting', 'waiting']);
+    svc.stop();
+
+    svc = make();
+    svc.start();
+    const told = svc.clientConnected();
+    expect(told).toHaveLength(2);
+    expect(told.every((n) => n.kind === 'failed')).toBe(true);
+    expect(told.find((n) => n.name === '야간 시험')).toMatchObject({ label: '야간', reason: '앱이 종료되어 중단됨' });
+    expect(told.find((n) => n.name === '한 번만')?.reason).toMatch(/앱이 종료되어 중단됨.*꺼/);
+    expect(store.get(once.schedule.id)?.enabled).toBe(false);
+  });
+});
+
+describe('the PC clock went ahead and came back', () => {
+  /** The 22:03 slot of 2027-12-07 runs while the clock is a year ahead. */
+  async function ranAYearAhead(): Promise<void> {
+    const t = sm.addRow();
+    addDaily(t.id);
+    await startWithClient();
+    vi.setSystemTime(at('2027-12-07T22:03'));
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+    await vi.advanceTimersByTimeAsync(START_CHECK_MS + WATCH_AFTER_DONE_MS);
+    expect(sm.delivered).toHaveLength(1);
+  }
+
+  it('the schedule runs again at its next time, with nothing noted as missed', async () => {
+    await ranAYearAhead();
+    vi.setSystemTime(at('2026-12-08T09:00'));
+    await vi.advanceTimersByTimeAsync(CLOCK_BACK_HOLD_MS + 2 * TICK_MS);
+    expect(sm.delivered).toHaveLength(1);
+    vi.setSystemTime(at('2026-12-08T22:03'));
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+    expect(sm.delivered).toHaveLength(2);
+    expect(store.listRuns(10).some((r) => r.outcome === 'missed')).toBe(false);
+  });
+
+  it('a clock put back a little after a run does not run that slot twice', async () => {
+    const t = sm.addRow();
+    addDaily(t.id);
+    await startWithClient();
+    vi.setSystemTime(at('2026-12-07T22:03'));
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+    expect(sm.delivered).toHaveLength(1);
+    vi.setSystemTime(at('2026-12-07T21:40'));
+    await vi.advanceTimersByTimeAsync(40 * 60_000);
+    expect(sm.delivered).toHaveLength(1);
+  });
+
+  it('a clock that is wrong only for a moment (behind, then right again) changes nothing', async () => {
+    const t = sm.addRow();
+    const id = addDaily(t.id);
+    await startWithClient();
+    vi.setSystemTime(at('2026-12-07T22:03'));
+    await vi.advanceTimersByTimeAsync(TICK_MS);
+    const mark = store.get(id)?.lastSlotAt;
+    vi.setSystemTime(at('2020-01-01T00:00'));
+    await vi.advanceTimersByTimeAsync(60_000);
+    vi.setSystemTime(at('2026-12-07T22:06'));
+    await vi.advanceTimersByTimeAsync(CLOCK_BACK_HOLD_MS + 2 * TICK_MS);
+    expect(sm.delivered).toHaveLength(1);
+    expect(store.get(id)?.lastSlotAt).toBe(mark);
+    expect(store.listRuns(10).some((r) => r.outcome === 'missed')).toBe(false);
   });
 });

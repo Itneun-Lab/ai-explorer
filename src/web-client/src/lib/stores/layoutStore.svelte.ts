@@ -54,6 +54,15 @@ class LayoutStore {
     void this.persist(paneId, sid);
   }
 
+  /** A tab the user asked for from outside its pane (dropped there, opened
+   *  from Explorer, a closed one reopened): shown, and typed into next. A
+   *  pane behind a maximized one stays without the keyboard. */
+  show(paneId: PaneId, sid: string): void {
+    this.setActive(paneId, sid);
+    if (!this.panes().includes(paneId)) return;
+    if (this.maximizedPaneId === null || this.maximizedPaneId === paneId) this.setFocused(paneId);
+  }
+
   getActive(paneId: PaneId): string | null {
     return this.activeByPane[paneId] ?? null;
   }

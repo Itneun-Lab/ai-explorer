@@ -70,7 +70,7 @@ export async function handleLaunchArgs(args: LaunchArgs): Promise<void> {
       const target = visiblePane(running.paneId);
       try {
         if (running.paneId !== target) await sessionsStore.movePane(running.id, target);
-        layoutStore.setActive(target, running.id);
+        layoutStore.show(target, running.id);
         return;
       } catch { /* move failed — fall through to a fresh create */ }
     }
@@ -83,7 +83,7 @@ export async function handleLaunchArgs(args: LaunchArgs): Promise<void> {
           yoloMode: settingsStore.yoloMode,
         });
         if (orphaned.paneId !== target) await sessionsStore.movePane(newId, target);
-        layoutStore.setActive(target, newId);
+        layoutStore.show(target, newId);
         return;
       } catch {
         // Restore failed (stale orphan) — fall through to a fresh create.
@@ -108,7 +108,7 @@ export async function handleLaunchArgs(args: LaunchArgs): Promise<void> {
       yoloMode: settingsStore.yoloMode,
     });
     await historyStore.add(tool as never, tabName, cwd);
-    layoutStore.setActive(paneId, id);
+    layoutStore.show(paneId, id);
   } catch (err) {
     toastStore.show(`'${tabName}' 탭 생성 실패: ${err instanceof Error ? err.message : String(err)}`);
   }

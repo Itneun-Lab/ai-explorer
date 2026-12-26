@@ -389,7 +389,9 @@ export class WorkStateTracker {
       // What the stop was, as claude told it: the last thing in this run was
       // a question (input), a `Stop` (done), or nothing: Esc, no hook fires.
       if (t.permissionAt >= runStart && t.permissionAt > t.stopSigAt) {
-        this.set(sid, t, { state: 'input', since: stopAt, runMs });
+        // Esc after it: the question was answered, and the work it let go on
+        // was then interrupted.
+        this.set(sid, t, { state: t.interruptAt > t.permissionAt ? 'idle' : 'input', since: stopAt, runMs });
         return;
       }
       if (t.stopSigAt < runStart && t.interruptAt >= runStart) {

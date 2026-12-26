@@ -19,6 +19,8 @@ export interface ClosedTab {
 
 export class ClosedTabsStore {
   buf = $state<ClosedTab[]>([]);
+  /** Tabs that failed to reopen once already. */
+  private readonly failed = new WeakSet<ClosedTab>();
 
   get size(): number { return this.buf.length; }
 
@@ -33,6 +35,17 @@ export class ClosedTabsStore {
     const last = this.buf[this.buf.length - 1];
     this.buf = this.buf.slice(0, -1);
     return last;
+  }
+
+  /** A popped tab that could not be reopened: next in line again, or, when it
+   *  failed before too (its folder is gone), last, so the others get a turn. */
+  putBack(t: ClosedTab): void {
+    if (!this.failed.has(t)) {
+      this.failed.add(t);
+      this.push(t);
+    } else if (this.buf.length < MAX_CLOSED_TABS) {
+      this.buf = [t, ...this.buf];
+    }
   }
 }
 

@@ -35,6 +35,14 @@
   const conversationField = (ct: ClosedTab): { conversationId?: string } =>
     ct.cliSessionId ? { conversationId: ct.cliSessionId } : {};
 
+  /** The reopened tab in 최근 항목. The tab is up by now, so a failure here is
+   *  not a failed reopen. */
+  function noteRecent(ct: ClosedTab): void {
+    historyStore.add(ct.tool, ct.name, ct.cwd).catch((err: unknown) => {
+      console.warn('[reopen] recent list not saved:', err);
+    });
+  }
+
   /** Ctrl+Shift+T found the closed tab's conversation already open (or a tab that
    *  may be in it): move to that tab, as 새 탭 on an open folder does, and start
    *  no second process on the conversation. */
@@ -55,6 +63,7 @@
         layoutStore.setActive(pane, id);
       }
     } catch (err) {
+      closedTabsStore.putBack(ct);
       toastStore.show(`'${label}' 복원 실패: ${err instanceof Error ? err.message : String(err)}`);
       return;
     }
@@ -70,20 +79,23 @@
     if (open) { await goToOpen(open, ct); return; }
     const target = launchTarget(groupsStore.sorted, groupsStore.arrangement, groupsStore.screen, groupsStore.focusedSlot);
     const layout = target ? groupsStore.group(target.groupId)?.layout ?? null : null;
+    let id: string;
     try {
       const { cols, rows } = paneCellDimensions(document.querySelector('.screen.shown .slot') as HTMLElement | null);
-      const id = await sessionsStore.create({
+      id = await sessionsStore.create({
         tool: ct.tool, cwd: ct.cwd, cols, rows, tabLabel: ct.label, resume: true,
         yoloMode: settingsStore.yoloMode, ...modelFields(ct), ...conversationField(ct),
         paneId: target && layout ? slotPaneId(layout, target.slot) : ct.paneId,
         groupId: target?.groupId ?? null,
         groupSlot: target?.slot ?? null,
       });
-      await historyStore.add(ct.tool, ct.name, ct.cwd);
-      groupsStore.showSession(id);
     } catch (err) {
+      closedTabsStore.putBack(ct);
       toastStore.show(`복원 실패: ${err instanceof Error ? err.message : String(err)}`);
+      return;
     }
+    groupsStore.showSession(id);
+    noteRecent(ct);
   }
 
   function isEditableTarget(t: EventTarget | null): boolean {
@@ -103,9 +115,10 @@
     if (!ct) return;
     const open = findOpenForReopen(sessionsStore.sessions, ct);
     if (open) { await goToOpen(open, ct); return; }
+    let id: string;
     try {
       const { cols, rows } = paneDimensionsById(ct.paneId);
-      const id = await sessionsStore.create({
+      id = await sessionsStore.create({
         tool: ct.tool, cwd: ct.cwd, cols, rows,
         paneId: ct.paneId, tabLabel: ct.label,
         // 닫은 탭 복원 = 그 탭의 대화를 이어받는 게 기대 동작.
@@ -116,11 +129,13 @@
         resume: true,
         yoloMode: settingsStore.yoloMode, ...modelFields(ct), ...conversationField(ct),
       });
-      await historyStore.add(ct.tool, ct.name, ct.cwd);
-      layoutStore.setActive(ct.paneId as PaneId, id);
     } catch (err) {
+      closedTabsStore.putBack(ct);
       toastStore.show(`복원 실패: ${err instanceof Error ? err.message : String(err)}`);
+      return;
     }
+    layoutStore.show(ct.paneId as PaneId, id);
+    noteRecent(ct);
   }
 
   function focusPaneByIndex(idx: number): void {

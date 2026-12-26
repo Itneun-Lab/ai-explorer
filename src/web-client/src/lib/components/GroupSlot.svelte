@@ -203,7 +203,7 @@
   <div class="body">
     {#if running}
       {#each [running] as s (s.id)}
-        <div class="term"><TerminalView sid={s.id} /></div>
+        <div class="term"><TerminalView sid={s.id} takesKeyboard={() => focused && !groupUi.renaming} /></div>
       {/each}
     {:else if session && groupsStore.parked.has(session.id)}
       <div class="placeholder"><p class="ph-title">옮기는 중…</p></div>

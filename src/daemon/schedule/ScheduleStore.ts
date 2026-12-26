@@ -96,6 +96,10 @@ const INSERT_RUN = `
   VALUES (@schedule_id, @schedule_name, @target_label, @slot_at, @manual, @started_at,
     @delivered_at, @session_id, @outcome, @reason, @work_state, @work_end_at)`;
 
+/** A run the last app exit cut off; `turnedOff`: its one-time schedule was
+ *  turned off with it. */
+export interface InterruptedRun { name: string; label: string | null; turnedOff: boolean }
+
 export class ScheduleStore {
   constructor(private readonly db: Database.Database) {}
 
@@ -148,6 +152,11 @@ export class ScheduleStore {
 
   setLastSlot(id: string, slot: number): void {
     this.db.prepare(`UPDATE schedules SET last_slot_at = ? WHERE id = ?`).run(slot, id);
+  }
+
+  /** Both times as they should read on a clock that was put back (clockFix). */
+  setClock(id: string, t: { createdAt: number; lastSlotAt: number | null }): void {
+    this.db.prepare(`UPDATE schedules SET created_at = ?, last_slot_at = ? WHERE id = ?`).run(t.createdAt, t.lastSlotAt, id);
   }
 
   /** A tab row was replaced by a new one: its schedules follow. */
@@ -215,21 +224,23 @@ export class ScheduleStore {
 
   /** At start-up: runs left waiting by the last session end as failed, and a
    *  one-time schedule whose (clock) run that was is turned off — it does not
-   *  try again. Returns how many ended and the names turned off. */
-  failWaiting(reason: string): { failed: number; disabledOnce: string[] } {
+   *  try again. Returns the runs that ended, to tell the user. */
+  failWaiting(reason: string): InterruptedRun[] {
     const tx = this.db.transaction(() => {
-      const once = this.db.prepare(`
-        SELECT DISTINCT s.id, s.name FROM schedule_runs r JOIN schedules s ON s.id = r.schedule_id
-        WHERE r.outcome = 'waiting' AND r.manual = 0 AND s.kind = 'once' AND s.enabled = 1
-        ORDER BY s.created_at, s.id
-      `).all() as { id: string; name: string }[];
-      const failed = this.db.prepare(`
+      const cut = this.db.prepare(`
+        SELECT r.schedule_name AS name, r.target_label AS label,
+               CASE WHEN r.manual = 0 AND s.kind = 'once' AND s.enabled = 1 THEN s.id END AS offId
+        FROM schedule_runs r LEFT JOIN schedules s ON s.id = r.schedule_id
+        WHERE r.outcome = 'waiting'
+        ORDER BY r.started_at, r.id
+      `).all() as { name: string; label: string | null; offId: string | null }[];
+      this.db.prepare(`
         UPDATE schedule_runs SET outcome = 'failed', reason = ?, work_end_at = NULL
         WHERE outcome = 'waiting'
-      `).run(reason).changes;
+      `).run(reason);
       const off = this.db.prepare(`UPDATE schedules SET enabled = 0 WHERE id = ?`);
-      for (const s of once) off.run(s.id);
-      return { failed, disabledOnce: once.map((s) => s.name) };
+      for (const r of cut) if (r.offId !== null) off.run(r.offId);
+      return cut.map((r) => ({ name: r.name, label: r.label, turnedOff: r.offId !== null }));
     });
     return tx();
   }

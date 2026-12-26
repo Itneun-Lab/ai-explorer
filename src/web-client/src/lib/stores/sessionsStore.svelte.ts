@@ -215,6 +215,10 @@ export class SessionsStore {
     await this.client.openFolder(id);
   }
 
+  async openLogFolder(id: string): Promise<void> {
+    await this.client.openLogFolder(id);
+  }
+
   /** Lazily wake up an orphaned session — used when the user clicks its tab. */
   async acceptRestore(
     orphanedId: string,

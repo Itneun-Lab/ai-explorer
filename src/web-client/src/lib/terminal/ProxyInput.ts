@@ -18,6 +18,7 @@
 type SendToPty = (data: string) => void;
 type HandleCtrlC = (e: KeyboardEvent) => void;
 
+import { stripEscapes } from './copyPaste';
 import { getWindowsBuild } from './platformInfo';
 import { WIN32_CTRL_J, WIN32_ESCAPE } from './win32Input';
 import { flog } from '../diag/focusLog';
@@ -268,9 +269,11 @@ export class ProxyInput {
     // render the "[Pasted text …]" placeholder. We don't have term.paste()
     // here because we're not the xterm textarea; emit the wrappers ourselves.
     this.input.addEventListener('paste', (e: ClipboardEvent) => {
-      const text = e.clipboardData?.getData('text/plain');
-      if (!text) return;
+      const raw = e.clipboardData?.getData('text/plain');
+      if (!raw) return;
       e.preventDefault();
+      const text = stripEscapes(raw);
+      if (!text) return;
       // Bracketed-paste mode is set by the CLI; if it isn't on, the wrappers
       // are harmless (most modern shells strip them silently). Erring on the
       // side of wrapping matches xterm.js's own behavior.

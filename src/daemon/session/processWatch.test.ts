@@ -66,6 +66,25 @@ describe('ProcessWatch baseline and worked', () => {
     expect(s.tab.baseline).toBeDefined();
   });
 
+  it('a first run stopped with Esc is work: what it started still counts', () => {
+    const s = setup();
+    s.watch.onWork('t1', working);
+    s.watch.onWork('t1', { state: 'idle', since: 9000, runMs: 3000 });
+    expect(s.watch.everWorked('t1')).toBe(true);
+    s.state.pids = [10, 11, 12];
+    s.state.names = new Map([[10, 'cmd.exe'], [11, 'claude.exe'], [12, 'node.exe']]);
+    s.watch.onWork('t1', working);
+    expect(s.watch.extraProcesses('t1')).toEqual(['node.exe']);
+  });
+
+  it('a run under MIN_RUN_MS is still a blink', () => {
+    const s = setup();
+    s.watch.onWork('t1', working);
+    s.watch.onWork('t1', { state: 'idle', since: 9000, runMs: 2999 });
+    expect(s.watch.everWorked('t1')).toBe(false);
+    expect(s.tab.baseline).toBeUndefined();
+  });
+
   it('the tab ending clears both', () => {
     const s = setup();
     s.watch.onWork('t1', working);

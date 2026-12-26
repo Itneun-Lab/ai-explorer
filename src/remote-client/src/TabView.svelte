@@ -1,6 +1,12 @@
 <script module lang="ts">
+  import type { ApiResult } from './api';
+
   /** Unsent instructions per tab, kept while the app is open (going back to the list loses nothing). */
   const drafts = new Map<string, string>();
+
+  /** Instructions the PC has not answered yet, by tab: a view of the tab
+   *  opened again meanwhile waits for the same answer. */
+  const unanswered = new Map<string, { value: string; answer: Promise<ApiResult<null>> }>();
 
   export type ViewMode = 'text' | 'raw';
 </script>
@@ -221,17 +227,32 @@
   async function send(): Promise<void> {
     const value = draft;
     if (!value.trim() || sending || !tab.canInstruct) return;
+    // `tab` is the parent's tab on screen: after the answer it may be another
+    // one, or none (this view is then gone).
+    const id = tab.id;
+    const sent = { value, answer: api.instruct(id, value) };
+    unanswered.set(id, sent);
+    await answered(id, sent);
+  }
+
+  async function answered(id: string, { value, answer }: { value: string; answer: Promise<ApiResult<null>> }): Promise<void> {
     sending = true;
     notice = null;
-    const r = await api.instruct(tab.id, value);
+    const r = await answer;
+    unanswered.delete(id);
     sending = false;
     if (r.ok) {
-      draft = '';
-      drafts.delete(tab.id);
+      if (draft === value) draft = '';
+      if (drafts.get(id) === value) drafts.delete(id);
     } else {
       notice = r.reason;
     }
   }
+
+  untrack(() => {
+    const sent = unanswered.get(tab.id);
+    if (sent) void answered(tab.id, sent);
+  });
 
   const keyOn = (key: RemoteKey): boolean => (key === 'esc' ? tab.canEsc : tab.canKeys);
 

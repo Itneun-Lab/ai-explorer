@@ -124,8 +124,7 @@ Root: HKCU; Subkey: "Software\Classes\CLSID\{{86ca1aa0-34aa-4e8b-a509-50c905bae2
 Root: HKCU; Subkey: "Software\Classes\CLSID\{{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"; ValueType: string; ValueName: ""; ValueData: ""; \
   Tasks: classicmenu; Check: ClassicMenuNotSetYet
 
-; [2] PATH augmentation (user-level). Inno appends if missing.
-Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Check: NeedsPathAppend('{app}')
+; [2] PATH augmentation (user-level): SetUserPath in [Code].
 
 ; [3] Folder-background right-click: SubCommands submenu
 Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\AIExplorer"; Flags: uninsdeletekey; \
@@ -404,22 +403,8 @@ begin
   Result := True;
 end;
 
-// Idempotent PATH check — return true only if {app} isn't already in the
-// user's PATH. Without this, repeated reinstalls would chain duplicates.
-function NeedsPathAppend(AppPath: string): Boolean;
-var
-  ExistingPath: string;
-begin
-  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', ExistingPath) then
-  begin
-    Result := True;
-    exit;
-  end;
-  Result := Pos(LowerCase(AppPath), LowerCase(ExistingPath)) = 0;
-end;
-
 // Helper: split a string on a delimiter into a dynamic string array.
-// Must be defined BEFORE CurUninstallStepChanged because Inno Pascal
+// Must be defined BEFORE PathWithApp because Inno Pascal
 // resolves identifiers strictly top-to-bottom (no forward references).
 function StrSplit(S, Delim: string): TArrayOfString;
 var
@@ -446,28 +431,61 @@ begin
   Result := Parts;
 end;
 
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+// The PATH value with AppPath in it once (Installed) or not at all. The other
+// entries stay as they are, in order. Up to 3.5.81 every update added AppPath
+// again: the first one stays, the rest go.
+function PathWithApp(Existing, AppPath: string; Installed: Boolean): string;
 var
-  ExistingPath: string;
-  AppPath: string;
-  NewPath: string;
   Parts: TArrayOfString;
   i: Integer;
+  Keep: Boolean;
 begin
-  if CurUninstallStep <> usPostUninstall then exit;
-  // Strip {app} out of the user PATH on uninstall.
-  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', ExistingPath) then exit;
-  AppPath := ExpandConstant('{app}');
-  NewPath := '';
-  Parts := StrSplit(ExistingPath, ';');
+  Result := '';
+  Parts := StrSplit(Existing, ';');
   for i := 0 to GetArrayLength(Parts) - 1 do
   begin
-    if (Parts[i] <> '') and (LowerCase(Parts[i]) <> LowerCase(AppPath)) then
+    Keep := Parts[i] <> '';
+    if CompareText(RemoveBackslashUnlessRoot(Trim(Parts[i])), RemoveBackslashUnlessRoot(AppPath)) = 0 then
     begin
-      if NewPath <> '' then NewPath := NewPath + ';';
-      NewPath := NewPath + Parts[i];
+      Keep := Installed;
+      Installed := False;
+    end;
+    if Keep then
+    begin
+      if Result <> '' then Result := Result + ';';
+      Result := Result + Parts[i];
     end;
   end;
-  if NewPath <> ExistingPath then
-    RegWriteStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', NewPath);
+  if Installed then
+  begin
+    if Result <> '' then Result := Result + ';';
+    Result := Result + AppPath;
+  end;
+end;
+
+procedure SetUserPath(Installed: Boolean);
+var
+  Existing, Changed: string;
+begin
+  Existing := '';
+  // There but unreadable: leave it, or the user's own entries would be lost.
+  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Existing) then
+    if RegValueExists(HKEY_CURRENT_USER, 'Environment', 'Path') then exit;
+  Changed := PathWithApp(Existing, ExpandConstant('{app}'), Installed);
+  // Expandable: as a plain string, entries such as %USERPROFILE%\bin stop working.
+  if Changed <> Existing then
+    RegWriteExpandStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Changed);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  // Not ssPostInstall: the change must be there when Setup tells Windows about
+  // it (ChangesEnvironment), or new terminals miss it until the next sign-in.
+  if CurStep = ssInstall then SetUserPath(True);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  // Not usPostUninstall, for the same reason: Windows is told before it.
+  if CurUninstallStep = usUninstall then SetUserPath(False);
 end;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { due, latestSlot, nextSlot, parseDays, parseHm, parseLocal, type ScheduleWhen } from './scheduleTime.js';
+import { clockFix, due, latestSlot, nextSlot, parseDays, parseHm, parseLocal, type ScheduleWhen } from './scheduleTime.js';
 
 const at = (s: string) => new Date(s).getTime(); // 'YYYY-MM-DDTHH:MM' = local time
 const daily = (timeHm: string, days: number | null = null): ScheduleWhen => ({ kind: 'daily', timeHm, days });
@@ -76,5 +76,31 @@ describe('scheduleTime', () => {
     expect(parseLocal('2026-02-30 15:00')).toBeNull();
     expect(parseLocal('2026-12-08 25:00')).toBeNull();
     expect(parseLocal('tomorrow 15:00')).toBeNull();
+  });
+});
+
+describe('clockFix', () => {
+  const now = at('2026-12-07T12:00');
+  const s = (createdAt: number, lastSlotAt: number | null) => ({ when: daily('22:03'), createdAt, lastSlotAt });
+
+  it('leaves right times alone, and those ahead by less than one slot', () => {
+    expect(clockFix(s(at('2026-12-01T10:00'), at('2026-12-06T22:03')), now)).toBeNull();
+    expect(clockFix(s(at('2026-12-07T12:30'), null), now)).toBeNull();
+    // Ran at 22:03 today, then the clock went back to noon: today's slot is done.
+    expect(clockFix(s(at('2026-12-01T10:00'), at('2026-12-07T22:03')), now)).toBeNull();
+  });
+
+  it('moves a slot from the future to the latest past one, and a making time to now', () => {
+    expect(clockFix(s(at('2026-12-01T10:00'), at('2027-12-07T22:03')), now))
+      .toEqual({ createdAt: at('2026-12-01T10:00'), lastSlotAt: at('2026-12-06T22:03') });
+    expect(clockFix(s(at('2027-12-07T10:00'), null), now)).toEqual({ createdAt: now, lastSlotAt: null });
+    const fixed = clockFix(s(at('2027-12-07T10:00'), at('2027-12-07T22:03')), now)!;
+    const row = { when: daily('22:03'), enabled: true, ...fixed };
+    expect(due(row, now)).toEqual({ kind: 'none' });
+    expect(due(row, at('2026-12-07T22:03'))).toEqual({ kind: 'fire', slot: at('2026-12-07T22:03') });
+  });
+
+  it('a one-time schedule already past has nothing to fix', () => {
+    expect(clockFix({ when: { kind: 'once', onceAt: now - 1 }, createdAt: now + 9e9, lastSlotAt: now + 9e9 }, now)).toBeNull();
   });
 });

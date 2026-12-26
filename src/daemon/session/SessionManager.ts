@@ -789,6 +789,12 @@ export class SessionManager {
     return osOpenFolder(row.cwd);
   }
 
+  /** The folder with `id`'s event log, in the file manager. */
+  openLogFolder(id: string): { ok: boolean; reason?: string } {
+    const dir = this.logDirOf(id);
+    return dir ? osOpenFolder(dir) : { ok: false, reason: 'session not found' };
+  }
+
   /** Mark an orphaned session as exited without restoring it. Returns true if the row was actually orphaned. */
   discardRestore(oldId: string): boolean {
     const ok = this.store.discardOrphan(oldId, this.deps.now());

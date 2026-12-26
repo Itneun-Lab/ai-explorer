@@ -296,3 +296,90 @@ describe('TabView — screen', () => {
     expect([...document.querySelectorAll<HTMLButtonElement>('button.key')].every((b) => b.disabled)).toBe(true);
   });
 });
+
+describe('TabView — the user leaves the tab before the PC answers', () => {
+  const type = (v: string): void => {
+    textarea()!.value = v;
+    textarea()!.dispatchEvent(new Event('input', { bubbles: true }));
+    flushSync();
+  };
+  /** As App does: `tab` is read from the parent, and a new view per tab id. */
+  const parent: { current: RemoteTab | null } = { current: null };
+  function go(id: string | null): void {
+    if (mounted) { unmount(mounted); mounted = null; }
+    parent.current = id === null ? null : { ...base, id };
+    if (id === null) return;
+    mounted = mount(TabView, {
+      target: document.body,
+      props: { get tab() { return parent.current!; }, wide: true, mode: 'text', onMode: () => {}, onBack: () => {}, onEnded: () => {} },
+    });
+    flushSync();
+  }
+  let answer: (ok: boolean) => Promise<void>;
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((res) => {
+      answer = async (ok) => {
+        res(new Response(JSON.stringify(ok ? { ok: true } : { error: 'busy' }), { status: ok ? 200 : 409 }));
+        await new Promise((r) => setTimeout(r, 20));
+        flushSync();
+      };
+    })));
+  });
+
+  it('for another tab: that tab keeps its draft, the sent text is gone', async () => {
+    go('dB'); type('B 초안');
+    go('dA'); type('A에 보낸 지시');
+    sendButton()!.click(); flushSync();
+    go('dB');
+    await answer(true);
+    expect(textarea()!.value).toBe('B 초안');
+    go('dA');
+    expect(textarea()!.value).toBe('');
+    go('dB');
+    expect(textarea()!.value).toBe('B 초안');
+  });
+
+  it('for the list: the sent text is gone when the tab opens again', async () => {
+    go('dN'); type('보낸 지시');
+    sendButton()!.click(); flushSync();
+    go(null);
+    await answer(true);
+    go('dN');
+    expect(textarea()!.value).toBe('');
+  });
+
+  it('back before the answer: still being sent, then gone (not sent twice)', async () => {
+    go('dT'); type('보낸 지시');
+    sendButton()!.click(); flushSync();
+    go('dY');
+    go('dT');
+    expect(sendButton()!.disabled).toBe(true);
+    sendButton()!.click(); flushSync();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await answer(true);
+    expect(textarea()!.value).toBe('');
+    type('다음');
+    expect(sendButton()!.disabled).toBe(false);
+    go('dY'); go('dT');
+    expect(textarea()!.value).toBe('다음');
+    expect(sendButton()!.disabled).toBe(false);
+  });
+
+  it('back before a refusal: the text stays and can be sent again', async () => {
+    go('dU'); type('거절될 지시');
+    sendButton()!.click(); flushSync();
+    go(null); go('dU');
+    await answer(false);
+    expect(textarea()!.value).toBe('거절될 지시');
+    expect(sendButton()!.disabled).toBe(false);
+  });
+
+  it('a refused one is kept', async () => {
+    go('dR'); type('거절될 지시');
+    sendButton()!.click(); flushSync();
+    go('dX');
+    await answer(false);
+    go('dR');
+    expect(textarea()!.value).toBe('거절될 지시');
+  });
+});

@@ -39,6 +39,10 @@ export const START_CHECK_MS = 60_000;
 /** After a delivered prompt's work is done, watch this long for it to turn
  *  into a question (claude draws a late prompt) before freeing the tab. */
 export const WATCH_AFTER_DONE_MS = 10_000;
+/** A clock put back must stay so this long before schedules are moved to it
+ *  (scheduleTime clockFix): a PC that starts with a wrong clock is set right
+ *  soon after, and moving them for that would run or miss a slot twice. */
+export const CLOCK_BACK_HOLD_MS = 10 * 60_000;
 /** Notices kept while no client is connected. */
 export const NOTICE_QUEUE_MAX = 20;
 /** Run log rows kept. */

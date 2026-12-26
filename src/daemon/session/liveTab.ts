@@ -67,8 +67,8 @@ export class LiveTab {
    *  when they couldn't be read, undefined when not taken yet (see
    *  processWatch.ts). */
   baseline: Map<number, string> | null | undefined;
-  /** Its first run counted as work (done/input), not a start-up blink: the
-   *  baseline stays. */
+  /** Its first run counted as work (done, input, or long enough and stopped
+   *  with Esc), not a start-up blink: the baseline stays. */
   worked = false;
 
   /** The conversation id last taken from a signal. */

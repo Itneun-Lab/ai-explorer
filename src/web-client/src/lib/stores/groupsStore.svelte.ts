@@ -163,6 +163,8 @@ export class GroupsStore {
     if (out.length > 0) await this.applyMoves(out.flatMap((s) => unassignMoves(s.id)));
     await this.client.updateGroup(id, { layout });
     this.patchLocal(id, { layout });
+    // Both are of the group on screen, which may be another one.
+    if (this.screen?.kind !== 'group' || this.screen.id !== id) return;
     if (this.maximizedSlot !== null && this.maximizedSlot >= (layout === 'two' ? 2 : 4)) this.maximizedSlot = null;
     if (this.focusedSlot !== null && this.focusedSlot >= (layout === 'two' ? 2 : 4)) this.focusedSlot = 0;
   }

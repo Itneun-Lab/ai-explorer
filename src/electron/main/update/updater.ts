@@ -33,6 +33,8 @@ export class Updater {
   private running: Promise<UpdateCheckResult> | null = null;
   private installable: Promise<boolean> | null = null;
   private lastTryAt = 0;
+  /** Downloads that failed in a row. */
+  private failedDownloads = 0;
   private readonly now: () => number;
 
   constructor(private readonly d: UpdaterDeps) {
@@ -88,7 +90,10 @@ export class Updater {
       const now = this.now();
       // A clock set back leaves a time in the future: count it as long ago.
       const due = last > now || now - last >= CHECK_EVERY_MS;
-      if (!first && (!due || now - this.lastTryAt < RETRY_MS)) return;
+      // Hourly after a failure (offline), but the installer is large: a
+      // download that keeps failing is tried less and less often.
+      const wait = Math.min(RETRY_MS * 2 ** Math.max(0, this.failedDownloads - 1), CHECK_EVERY_MS);
+      if (!first && (!due || now - this.lastTryAt < wait)) return;
       void this.check();
     };
     const a = setTimeout(() => wake(true), FIRST_CHECK_MS);
@@ -104,6 +109,12 @@ export class Updater {
 
   check(): Promise<UpdateCheckResult> {
     this.running ??= this.run()
+      .then((r) => {
+        // Only a check that went all the way holds the next one off for a day.
+        this.d.store.patch({ lastCheckAt: this.now() });
+        this.failedDownloads = 0;
+        return r;
+      })
       .catch((err: unknown): UpdateCheckResult => {
         console.error('[update] check failed:', err instanceof Error ? err.message : err);
         return 'error';
@@ -123,7 +134,7 @@ export class Updater {
       if (!(err instanceof HttpStatusError && err.status === 404)) throw err;
     }
     const rel = parseRelease(json, source);
-    const state = store.patch({ lastCheckAt: this.now() });
+    const state = store.read();
     if (!rel || !isNewer(rel.version, appVersion)) {
       // A version downloaded earlier is no longer offered: don't install it.
       // (A release still being uploaded reads the same; it comes back.)
@@ -153,6 +164,7 @@ export class Updater {
     try {
       await downloadInstaller(fetchFn, source, rel.installerUrl, file, { size: rel.size, sha256 });
     } catch (err) {
+      this.failedDownloads++;
       this.set(before);
       throw err;
     }

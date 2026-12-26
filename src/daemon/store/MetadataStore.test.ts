@@ -567,3 +567,27 @@ describe('MetadataStore 탭별 모델·effort', () => {
     store.close();
   });
 });
+
+describe('SCHEMA_VERSION', () => {
+  // The start-up backup before an upgrade runs only when this number goes up.
+  // Changed a table? Raise SCHEMA_VERSION, then update both values here.
+  it('goes up with every change to the tables', () => {
+    const store = MetadataStore.open(dbPath);
+    const db = store.handle;
+    const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+      .all() as { name: string }[]).map((t) => t.name);
+    const shape = Object.fromEntries(tables.map((t) =>
+      [t, (db.pragma(`table_info(${t})`) as { name: string }[]).map((c) => c.name).sort().join(' ')]));
+    const version = db.pragma('user_version', { simple: true });
+    store.close();
+    expect({ version, shape }).toEqual({ version: 2, shape: {
+      history: 'name path tool used_at',
+      panes: 'active_session_id pane_id tool',
+      schedule_runs: 'delivered_at id manual outcome reason schedule_id schedule_name session_id slot_at started_at target_label work_end_at work_state',
+      schedules: 'created_at days enabled id kind last_slot_at name once_at prompt session_id target_label time_hm',
+      sessions: 'cli_session_id closed_at command created_at cwd effort exit_code group_id group_slot id last_seen_at log_root model pane_id pinned_at profile standby_at status tab_label tab_note tab_order tool',
+      tab_groups: 'closed_at collapsed color created_at id layout name sort_order',
+      ui_state: 'key value',
+    } });
+  });
+});

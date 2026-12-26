@@ -27,6 +27,28 @@ describe('CommitDeduper', () => {
   });
 });
 
+describe('ProxyInput — paste', () => {
+  function paste(text: string): string[] {
+    const sent: string[] = [];
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    new ProxyInput((d) => sent.push(d)).attach(host);
+    const ev = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, 'clipboardData', { value: { getData: () => text } });
+    host.querySelector('textarea')!.dispatchEvent(ev);
+    return sent;
+  }
+
+  it('wraps the text in a bracketed paste', () => {
+    expect(paste('a\nb')).toEqual(['\x1b[200~a\nb\x1b[201~']);
+  });
+
+  it('the text cannot end the bracketed paste: its escape bytes are taken out', () => {
+    expect(paste('a\x1b[201~\rb\x9b201~c')).toEqual(['\x1b[200~a[201~\rb201~c\x1b[201~']);
+    expect(paste('\x1b')).toEqual([]);
+  });
+});
+
 describe('ProxyInput — click during 한글 composition', () => {
   function setup() {
     const sent: string[] = [];
