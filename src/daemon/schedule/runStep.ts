@@ -29,10 +29,10 @@ export interface TargetFacts {
    *  (SessionManager.draftSince). */
   draftSince?: number | null;
   /** A draft untouched this long is cleared by restarting the CLI on the same
-   *  conversation (대기 전환's minutes). Unset or 0: a draft only waits (the
+   *  conversation (유휴 탭 자동 종료's minutes). Unset or 0: a draft only waits (the
    *  remote web, which never reopens). */
   staleDraftMs?: number;
-  /** Asked only then: why the CLI can't be restarted now (the rule 대기 전환
+  /** Asked only then: why the CLI can't be restarted now (the rule 유휴 탭 자동 종료
    *  ends a CLI by: background work, a process it left), or null. */
   restartBlock?: () => string | null;
   ready: boolean;
@@ -106,10 +106,10 @@ export function nextStep(f: TargetFacts, now: number, reopenedAt: number | null)
 
 /**
  * A draft left untouched for staleDraftMs (the user decided, 2026-12-12: the
- * same minutes as 대기 전환) no longer holds the run: the CLI is restarted
+ * same minutes as 유휴 탭 자동 종료) no longer holds the run: the CLI is restarted
  * on the same conversation, which empties its composer — the draft is lost —
  * and the prompt goes into the fresh one. Never pasted on top of it (that
- * would submit both). Only once per run, and only when 대기 전환's rule would
+ * would submit both). Only once per run, and only when 유휴 탭 자동 종료's rule would
  * end the CLI too. Null: just wait.
  */
 function staleDraft(f: TargetFacts, now: number, reopenedAt: number | null): Step | null {

@@ -141,6 +141,51 @@ describe('buildGroupFiles', () => {
     expect(buildGroupFiles(b, bundle, 'agy', '/a/grp').has('plugin.json')).toBe(true);
   });
 
+  it("adds the group's own files for their CLI only, as they are", () => {
+    const cat = JSON.parse(readFileSync(join(bundle, 'catalog.json'), 'utf8'));
+    const withFiles = (files: unknown): void =>
+      put(join(bundle, 'catalog.json'), JSON.stringify({ ...cat, group: { ...cat.group, files } }));
+    put(join(bundle, 'hooks', 'c.json'), '{"a":"{{SKILL_DIR}}"}');
+    withFiles([{ cli: 'claude', from: 'hooks/c.json', to: 'hooks/hooks.json' }]);
+    const b = loadBundle(bundle);
+    expect(buildGroupFiles(b, bundle, 'claude', '/g').get('hooks/hooks.json')!.toString()).toBe('{"a":"{{SKILL_DIR}}"}');
+    expect(buildGroupFiles(b, bundle, 'codex', '/g').has('hooks/hooks.json')).toBe(false);
+    for (const bad of [
+      [{ cli: 'opencode', from: 'hooks/c.json', to: 'x' }], [{ cli: 'claude', from: '../c.json', to: 'x' }],
+      [{ cli: 'claude', from: 'hooks/c.json', to: 'C:/x' }], 'x',
+    ]) {
+      withFiles(bad);
+      expect(() => loadBundle(bundle), JSON.stringify(bad)).toThrow(/files/);
+    }
+    // Never over the manifest or a skill, and a missing one is an error.
+    for (const f of [
+      { cli: 'claude', from: 'hooks/c.json', to: '.claude-plugin/plugin.json' },
+      { cli: 'claude', from: 'hooks/c.json', to: 'skills/demo/SKILL.md' },
+      { cli: 'claude', from: 'hooks/none.json', to: 'x.json' },
+    ]) {
+      withFiles([f]);
+      expect(() => buildGroupFiles(loadBundle(bundle), bundle, 'claude', '/g'), f.to).toThrow(/group/);
+    }
+  });
+
+  it('the repo bundle has a session-start hook for claude and agy, each in its own shape', () => {
+    const real = resolve(__dirname, '..', '..', '..', 'resources', 'skills');
+    const b = loadBundle(real);
+    const text = (tool: SkillTool, rel: string): string => buildGroupFiles(b, real, tool, '/g').get(rel)!.toString();
+    const c = JSON.parse(text('claude', 'hooks/hooks.json')).hooks.SessionStart;
+    expect(c).toHaveLength(1);
+    expect(c[0].matcher).toBe('startup|clear');
+    // Not async: only then does its output reach the conversation.
+    expect(c[0].hooks[0]).toMatchObject({ type: 'command', command: 'cmd' });
+    expect(c[0].hooks[0]).not.toHaveProperty('async');
+    expect(c[0].hooks[0].args[2]).toMatch(/^if exist docs\\handoff\.md echo [\x20-\x7e]+$/);
+    expect(c[0].hooks[0].args[2]).not.toMatch(/[&|<>^%"]/);
+    const a = JSON.parse(text('agy', 'hooks.json'))['ai-explorer-handoff'].SessionStart[0];
+    expect(a).toEqual({ type: 'command', command: 'type hooks\\handoff-start.json' });
+    expect(JSON.parse(text('agy', 'hooks/handoff-start.json')).injectSteps[0].systemMessage.systemMessage).toContain('docs/handoff.md');
+    expect([...buildGroupFiles(b, real, 'codex', '/g').keys()].some((k) => k.includes('hooks'))).toBe(false);
+  });
+
   it('renders the repo bundle for every CLI', () => {
     const real = resolve(__dirname, '..', '..', '..', 'resources', 'skills');
     expect(findSkillsBundle([real])).toBe(real);

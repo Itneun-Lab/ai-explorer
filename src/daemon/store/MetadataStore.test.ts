@@ -477,7 +477,7 @@ describe('MetadataStore 탭 순서', () => {
   });
 });
 
-describe('MetadataStore 대기 전환과 대화 ID', () => {
+describe('MetadataStore 세션 닫기 표시와 대화 ID', () => {
   it('adds standby_at to an older sessions table; old rows read as not standby', () => {
     const old = new Database(dbPath);
     old.exec(`CREATE TABLE sessions (

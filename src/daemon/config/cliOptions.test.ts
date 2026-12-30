@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { effectiveCliFlags, isValidExtraArgs } from './cliOptions.js';
 import { CODEX_INSTRUCTIONS } from './cliLanguage.js';
+import { CODEX_HANDOFF_INSTRUCTIONS } from './handoffStart.js';
 import { managesOwnSession } from '../session/conversations.js';
 
 describe('effectiveCliFlags', () => {
@@ -174,5 +175,29 @@ describe('effectiveCliFlags — 탭별 모델·effort', () => {
       const flags = effectiveCliFlags(tool, undefined, false, undefined, undefined, { model: 'opus', effort: 'max' }).extraFlags;
       expect(managesOwnSession(flags), tool).toBe(false);
     }
+  });
+});
+
+describe('reading docs/handoff.md first (codex)', () => {
+  const flags = (tool: string, korean: boolean, handoff: (replaced: boolean) => boolean): string =>
+    effectiveCliFlags(tool, { [tool]: { korean, extraArgs: '--x' } }, false, null, undefined, undefined, handoff).extraFlags;
+
+  it('is one developer_instructions flag, together with the Korean one', () => {
+    expect(flags('codex', false, () => true)).toBe(`--no-daemon -c developer_instructions="${CODEX_HANDOFF_INSTRUCTIONS}" --x`);
+    expect(flags('codex', true, () => true))
+      .toBe(`--no-daemon -c developer_instructions="${CODEX_INSTRUCTIONS} ${CODEX_HANDOFF_INSTRUCTIONS}" --x`);
+    expect(flags('codex', true, () => false)).toBe(`--no-daemon -c developer_instructions="${CODEX_INSTRUCTIONS}" --x`);
+    expect(flags('codex', false, () => false)).toBe('--no-daemon --x');
+  });
+
+  it("says whether the user's own are replaced anyway, and is not asked for other CLIs", () => {
+    const asked: boolean[] = [];
+    const h = (r: boolean): boolean => { asked.push(r); return true; };
+    flags('codex', true, h);
+    flags('codex', false, h);
+    expect(asked).toEqual([true, false]);
+    expect(flags('claude', false, h)).toBe('--x');
+    expect(flags('agy', false, h)).toBe('--x');
+    expect(asked).toHaveLength(2);
   });
 });

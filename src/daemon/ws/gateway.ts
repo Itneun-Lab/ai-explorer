@@ -26,7 +26,7 @@ export interface GatewayDeps {
   background?: Pick<BackgroundMonitor, 'snapshot' | 'onChange'>;
   /** Context size of claude/codex tabs (session/contextMonitor.ts). Tests can omit. */
   context?: Pick<ContextMonitor, 'snapshot' | 'onChange'>;
-  /** 대기 전환 방식 확인 후: the tabs offered for 대기
+  /** 세션 닫는 방식 확인 후: the tabs offered for closing
    *  (session/IdleSuspendMonitor.ts). Tests can omit. */
   standbyOffers?: Pick<IdleSuspendMonitor, 'offers' | 'onOffers'>;
 }
@@ -189,7 +189,7 @@ export function createClientConnection(
   if (deps.context) send({ t: 'context', full: true, items: deps.context.snapshot() });
   const offContext = deps.context?.onChange((item) => send({ t: 'context', items: [item] })) ?? (() => {});
 
-  // 대기 전환 방식 확인 후: the tabs offered for 대기, the whole list on
+  // 세션 닫는 방식 확인 후: the tabs offered for closing, the whole list on
   // connect and on every change (a short list; no sid: not one terminal's).
   if (deps.standbyOffers) send({ t: 'standby-offers', items: deps.standbyOffers.offers() });
   const offOffers = deps.standbyOffers?.onOffers((items) => send({ t: 'standby-offers', items })) ?? (() => {});

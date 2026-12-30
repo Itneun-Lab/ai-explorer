@@ -306,14 +306,14 @@ describe('the remote web leaves the desktop alone', () => {
     expect(JSON.stringify(late.msgs)).not.toContain('SECRET-PC-TYPED');
   });
 
-  it('a watched tab going to standby ends the socket; reconnecting gives its last screen and stays open', async () => {
+  it('closing a watched tab’s session ends the socket; reconnecting gives its last screen and stays open', async () => {
     const a = await openTab('A');
     await a.feed('LAST-SCREEN-TEXT');
     const cookie = await pair();
     const w = await watch(cookie, a.id);
     await until(() => w.msgs.some((m) => m.t === 'ready'));
 
-    sm.standby(a.id);
+    sm.suspend(a.id);
     expect(sm.get(a.id)).toMatchObject({ status: 'orphaned' });
     expect(sm.get(a.id)!.standbyAt).not.toBeNull();
     await until(() => w.msgs.some((m) => m.t === 'ended'));

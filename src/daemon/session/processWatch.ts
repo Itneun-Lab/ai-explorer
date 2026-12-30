@@ -12,7 +12,7 @@ const CLI_HELPERS: ReadonlySet<string> = new Set([
 ]);
 
 /** Window programs are left out: ending a tab leaves them running
- *  (processJob.ts), so they don't hold a tab back from 대기 either. */
+ *  (processJob.ts), so they don't hold a tab back from 유휴 탭 자동 종료 either. */
 function realProcessNames(pids: readonly number[]): Map<number, string> | null {
   const read = readProcessNames(pids);
   return read ? new Map(read.filter((p) => !p.gui).map((p) => [p.pid, p.name])) : null;
@@ -38,7 +38,7 @@ export interface ProcessWatchHost {
 /**
  * What a tab has running besides its CLI (a dev server, a watcher): the
  * processes of its job when it first worked in this run are the baseline, and
- * what is there now beyond it (CLI helpers left out) is what 대기 and the
+ * what is there now beyond it (CLI helpers left out) is what 유휴 탭 자동 종료 and the
  * background mark look at. The baseline and the "worked" mark live on the tab;
  * the work state's changes steer them (onWork).
  */
@@ -89,7 +89,7 @@ export class ProcessWatch {
    * Processes the tab has now that it didn't have when it first worked in
    * this run (a dev server, a watcher a CLI started), CLI helpers left out.
    * [] = none. Null = can't tell: it never worked, or its processes can't be
-   * listed (no Job Object) or named. 대기 전환 needs [].
+   * listed (no Job Object) or named. 유휴 탭 자동 종료 needs [].
    */
   extraProcesses(id: string): string[] | null {
     return this.extraProcessList(id)?.map((p) => p.name) ?? null;

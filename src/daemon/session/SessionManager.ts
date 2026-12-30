@@ -210,7 +210,7 @@ export class SessionManager {
 
   /** When the user last typed into this claude/codex tab (not mouse or
    *  focus reports), or a schedule pressed Enter, or null. A prompt being
-   *  written, or one just sent, holds off 대기. */
+   *  written, or one just sent, holds off 유휴 탭 자동 종료. */
   lastTypedAt(id: string): number | null {
     return this.input.lastTypedAt(id);
   }
@@ -219,7 +219,7 @@ export class SessionManager {
    * The conversation a reopen of this tab starts on by its id (the rule of
    * planConversation), or null: not claude/codex run as itself, no id, or
    * the user's claude flags choose the conversation themselves (a reopen
-   * then starts as before, not on this id). 대기 needs one.
+   * then starts as before, not on this id). 유휴 탭 자동 종료 needs one.
    */
   conversationOf(row: Pick<SessionRow, 'tool' | 'command' | 'cliSessionId'>): string | null {
     if (!this.deps.conversations) return null;
@@ -251,7 +251,7 @@ export class SessionManager {
    * Processes the tab has now that it didn't have when it first worked in
    * this run (a dev server, a watcher a CLI started), CLI helpers left out.
    * [] = none. Null = can't tell: it never worked, or its processes can't be
-   * listed (no Job Object) or named. 대기 전환 needs [].
+   * listed (no Job Object) or named. 유휴 탭 자동 종료 needs [].
    */
   extraProcesses(id: string): string[] | null {
     return this.processes.extraProcesses(id);
@@ -330,7 +330,7 @@ export class SessionManager {
   }
 
   /** Each of the user's keys in a claude/codex tab, as lastKeyedAt counts
-   *  them (확인 후 withdraws the tab's 대기 offer at once). */
+   *  them (확인 후 withdraws the offer to close the tab at once). */
   onUserKey(cb: (id: string) => void): () => void {
     return this.input.onUserKey(cb);
   }
@@ -571,29 +571,16 @@ export class SessionManager {
   }
 
   /**
-   * Idle-suspend: tear down the PTY exactly like kill(), but transition the
-   * row to 'orphaned' (not 'exited') so the tab stays in the bar as a faded
-   * "click to restore" placeholder. IdleSuspendMonitor calls this for hidden,
-   * quiet, background tabs to reclaim the PTY/CLI process; the resulting
-   * 'sessions-changed' broadcast unmounts the browser xterm too. Restore goes
-   * through the existing acceptRestore path. No-op if `id` is not a live
-   * running session.
+   * 세션 닫기: tear down the PTY exactly like kill(), but transition the row
+   * to 'orphaned' (not 'exited') so the tab stays as a faded placeholder. The
+   * user's own 세션 닫기 and IdleSuspendMonitor both come here; the resulting
+   * 'sessions-changed' broadcast unmounts the browser xterm too. The row is
+   * stamped (standby_at): closed on purpose, so it stays closed across app
+   * restarts until the user opens it (acceptRestore). Not for 'restart' — that
+   * tab is meant to run, so if its new CLI fails to start, the next app start
+   * may bring it back. No-op if `id` is not a live running session.
    */
-  suspend(id: string, reason = 'idle'): void {
-    this.endAsPlaceholder(id, reason, false);
-  }
-
-  /**
-   * 대기: end the tab like suspend(), and mark the row as put to rest by the
-   * app (standby_at). It then stays closed across app restarts (no automatic
-   * reopen) until the user opens it, and reopens on its own conversation by
-   * id (IdleSuspendMonitor decides when; only tabs with an id get here).
-   */
-  standby(id: string): void {
-    this.endAsPlaceholder(id, 'standby', true);
-  }
-
-  private endAsPlaceholder(id: string, reason: string, standby: boolean): void {
+  suspend(id: string, reason: 'close' | 'idle' | 'restart' = 'close'): void {
     const tab = this.registry.live(id);
     if (!tab) { this.exits.settleStaleRow(id, 'orphaned'); return; }
     console.log(`[SessionManager] suspend sid=${id} (${reason})`);
@@ -601,8 +588,8 @@ export class SessionManager {
     if (this.registry.live(id)) {
       const ts = this.deps.now();
       this.teardown.end(tab, { kind: 'exit', code: 0, ts });
-      if (standby) this.store.standbyOne(id, ts);
-      else this.store.orphanOne(id, ts);
+      if (reason === 'restart') this.store.orphanOne(id, ts);
+      else this.store.standbyOne(id, ts);
       this.emitMutation();
     }
   }
@@ -702,7 +689,7 @@ export class SessionManager {
    * Returns the new session id, or null when `oldId` is not a *running*
    * session (orphaned rows should route through acceptRestore instead).
    * `override`: the model and effort the new tab starts with instead of the
-   * old row's (모델 바꾸기); the old row keeps its own.
+   * old row's (이 CLI 기본모델 변경); the old row keeps its own.
    */
   restart(
     oldId: string,
@@ -740,7 +727,7 @@ export class SessionManager {
     this.emitMutation();
   }
 
-  /** Model and effort of a tab that isn't running (모델 바꾸기 on a closed or
+  /** Model and effort of a tab that isn't running (이 CLI 기본모델 변경 on a closed or
    *  standby tab): only the row changes, the next open applies it. False = no
    *  such row. */
   setTabModel(id: string, model: string | null, effort: string | null): boolean {

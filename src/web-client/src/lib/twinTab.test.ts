@@ -17,7 +17,7 @@ describe('samePath', () => {
 });
 
 describe('findTwin: which rows count as the tab already open', () => {
-  it('a running tab and a closed or 대기 (orphaned) one count', () => {
+  it('a running tab and a closed (orphaned) one count', () => {
     expect(findTwin([row({ status: 'running' })], 'claude', 'D:\\work\\proj')?.id).toBe('old-1');
     expect(findTwin([row({ status: 'orphaned' })], 'claude', 'D:\\work\\proj')?.id).toBe('old-1');
     expect(findTwin([row({ status: 'orphaned', standbyAt: 5 })], 'claude', 'd:/WORK/proj/')?.id).toBe('old-1');
@@ -43,7 +43,7 @@ describe('decideTwin', () => {
     expect(decideTwin([], 'claude', 'D:\\work\\proj', false, NONE)).toEqual({ kind: 'create', resume: false });
   });
 
-  it('claude with a twin: ask (running, closed and 대기 alike)', () => {
+  it('claude with a twin: ask (running and closed alike)', () => {
     for (const over of [{ status: 'running' }, { status: 'orphaned' }, { status: 'orphaned', standbyAt: 9 }] as const) {
       const d = decideTwin([row(over)], 'claude', 'D:\\work\\proj', true, NONE);
       expect(d.kind).toBe('ask');

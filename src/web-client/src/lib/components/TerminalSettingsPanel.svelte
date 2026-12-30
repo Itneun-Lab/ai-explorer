@@ -21,10 +21,10 @@
     cursorBlink: boolean;
     workDoneNotify: boolean;
     idleSuspendEnabled: boolean;
-    /** 보고 있는 탭도 대기. */
+    /** 보고 있는 탭도 닫기. */
     idleSuspendVisible: boolean;
     idleSuspendMinutes: number;
-    /** 대기 전환 방식. */
+    /** 세션 닫는 방식. */
     idleSuspendMode: IdleSuspendMode;
   } = $props();
 </script>
@@ -99,23 +99,23 @@
     <span class="toggle-text">유휴 탭 자동 종료</span>
   </label>
   <p class="hint">
-    쉬는 탭을 종료해 메모리를 회수합니다.
+    쉬는 탭의 세션을 닫아 메모리를 회수합니다. 직접 <strong>세션 닫기</strong>를 누른 것과 같습니다.
   </p>
   <p class="hint">
     Claude·Codex 탭은 그 탭의 대화를 알고 있으면, 작업을 마친 뒤 이 시간이 지나고 작업이 띄운
-    프로세스(개발 서버 등)가 남아 있지 않을 때 <strong>대기</strong>로 바꿉니다. 작업 중이거나
-    승인·선택을 기다리는 탭, 마지막 입력 뒤 이 시간이 지나지 않은 탭은 그대로 둡니다. 대기 탭은 마지막
-    화면을 흐리게 보이고, 앱을 다시 켜도 자동으로 열지 않으며, 키를 누르면 그 탭의 대화로 이어서 시작합니다.
+    프로세스(개발 서버 등)가 남아 있지 않을 때 세션을 닫습니다. 작업 중이거나
+    승인·선택을 기다리는 탭, 마지막 입력 뒤 이 시간이 지나지 않은 탭은 그대로 둡니다. 닫힌 탭은 마지막
+    화면을 흐리게 보이고, 앱을 다시 켜도 자동으로 열지 않으며, 다시 열면 그 탭의 대화로 이어집니다.
     {idleSuspendEnabled
-      ? '보고 있는 탭도 대기로 바꿀지는 아래에서 고릅니다.'
-      : '켜면 보고 있는 탭도 대기로 바꿀지 고를 수 있습니다.'}
+      ? '보고 있는 탭도 닫을지는 아래에서 고릅니다.'
+      : '켜면 보고 있는 탭도 닫을지 고를 수 있습니다.'}
   </p>
   <p class="hint">
     그 밖의 탭(Antigravity 탭, 대화를 아직 모르는 탭 등)은 가려진 채 출력 없이 이 시간이 지나면
-    종료하고, 클릭하면 대화를 이어 복원합니다. 보고 있는 동안에는 종료하지 않습니다.
+    세션을 닫습니다. 보고 있는 동안에는 닫지 않습니다.
   </p>
   <p class="hint">
-    탭 표시가 청록 동그라미(출력 없이 백그라운드에서 실행 중)인 탭은 어느 경우에도 종료하지 않습니다.
+    탭 표시가 청록 동그라미(출력 없이 백그라운드에서 실행 중)인 탭은 어느 경우에도 닫지 않습니다.
     Claude의 백그라운드 에이전트, CLI가 띄운 서버, Antigravity 하단의 실행 중인 작업이 그 예입니다.
   </p>
   {#if idleSuspendEnabled}
@@ -142,29 +142,29 @@
         />
         <span class="toggle-thumb"></span>
       </span>
-      <span class="toggle-text">보고 있는 탭도 대기</span>
+      <span class="toggle-text">보고 있는 탭도 닫기</span>
     </label>
     <p class="hint sub-hint">
       {idleSuspendVisible
-        ? '화면에 보이는 Claude·Codex 탭도 같은 조건이면 대기로 바꿉니다. 흐린 마지막 화면에서 키를 누르면 이어집니다.'
-        : '화면에 보이는 탭은 대기로 바꾸지 않습니다. 다른 탭에 가려졌거나 다른 그룹 화면에 있는 탭만 바꿉니다.'}
+        ? '화면에 보이는 Claude·Codex 탭도 같은 조건이면 닫습니다. 흐린 마지막 화면에서 키를 누르면 이어집니다.'
+        : '화면에 보이는 탭은 닫지 않습니다. 다른 탭에 가려졌거나 다른 그룹 화면에 있는 탭만 닫습니다.'}
     </p>
     <div class="standby-mode">
-      <span class="lbl-inline">대기 전환 방식</span>
+      <span class="lbl-inline">세션 닫는 방식</span>
       <div class="mode-grid">
         <button class:active={idleSuspendMode === 'auto'} onclick={() => (idleSuspendMode = 'auto')}>
           <strong>자동</strong>
-          <span>조건이 차면 바로 대기로 바꿉니다</span>
+          <span>조건이 차면 바로 닫습니다</span>
         </button>
         <button class:active={idleSuspendMode === 'confirm'} onclick={() => (idleSuspendMode = 'confirm')}>
           <strong>확인 후</strong>
-          <span>제안만 띄우고, 대기 적용을 눌러야 바꿉니다</span>
+          <span>제안만 띄우고, 세션 닫기를 눌러야 닫습니다</span>
         </button>
       </div>
       <p class="hint">
         {idleSuspendMode === 'confirm'
-          ? '조건이 찬 Claude·Codex 탭을 창 오른쪽 위 "대기 전환 제안"에 띄웁니다. 보기로 그 탭을 확인한 뒤 대기 적용이나 돌아가기(원래 보던 탭으로)를 누르세요. 그냥 두면 제안만 남고 저절로 바뀌지 않습니다. 닫거나 돌아가기를 누른 탭은 다시 작업을 마칠 때까지 제안하지 않습니다. 그 밖의 탭(Antigravity 탭 등) 종료는 이 설정과 관계없이 자동입니다.'
-          : 'Claude·Codex 탭은 조건이 차면 묻지 않고 대기로 바꿉니다.'}
+          ? '조건이 찬 Claude·Codex 탭을 창 오른쪽 위 "세션 닫기 제안"에 띄웁니다. 보기로 그 탭을 확인한 뒤 세션 닫기나 돌아가기(원래 보던 탭으로)를 누르세요. 그냥 두면 제안만 남고 저절로 닫히지 않습니다. 제안을 지우거나 돌아가기를 누른 탭은 다시 작업을 마칠 때까지 제안하지 않습니다. 그 밖의 탭(Antigravity 탭 등)은 이 설정과 관계없이 자동입니다.'
+          : 'Claude·Codex 탭은 조건이 차면 묻지 않고 닫습니다.'}
       </p>
     </div>
   {/if}

@@ -5,7 +5,7 @@
  */
 
 /** background: claude's reply ended, but what it started still runs. */
-export type RemoteTabState = 'working' | 'background' | 'done' | 'input' | 'idle' | 'starting' | 'standby' | 'closed' | 'exited';
+export type RemoteTabState = 'working' | 'background' | 'done' | 'input' | 'idle' | 'starting' | 'closed' | 'exited';
 
 export interface RemoteTab {
   id: string;
@@ -36,7 +36,7 @@ export type ScreenMsg =
   | { t: 'data'; d: string }
   /** The past screen is sent; live output follows. */
   | { t: 'ready' }
-  /** The tab ended, went to standby or was replaced: fetch the list again. */
+  /** The tab ended, was closed or was replaced: fetch the list again. */
   | { t: 'ended' };
 
 /** GET /api/me: this phone. */

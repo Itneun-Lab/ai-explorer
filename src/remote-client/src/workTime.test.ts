@@ -26,7 +26,7 @@ describe('workTimeLabel', () => {
     expect(workTimeLabel('input', NOW - 3 * MIN, NOW)).toBe('3분 전');
     expect(workTimeLabel('idle', NOW - 59 * MIN, NOW)).toBe('59분 전');
     expect(workTimeLabel('done', NOW - HOUR, NOW)).toBe('1시간 전');
-    expect(workTimeLabel('standby', NOW - 23 * HOUR, NOW)).toBe('23시간 전');
+    expect(workTimeLabel('closed', NOW - 23 * HOUR, NOW)).toBe('23시간 전');
   });
 
   it('switches to a clock time after a day', () => {

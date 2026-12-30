@@ -12,8 +12,7 @@ export const TAB_INFO_STATE_LABELS: Record<TabInfoState, string> = {
   running: '실행 중',
   starting: 'CLI 시작 중',
   'cli-gone': 'CLI 종료됨 (터미널만 남음)',
-  standby: '대기 (키를 누르면 같은 대화로 이어서 시작)',
-  closed: '세션 닫힘 (누르면 복원)',
+  closed: '세션 닫힘 (다시 열면 같은 대화로 이어짐)',
   exited: '종료됨',
 };
 

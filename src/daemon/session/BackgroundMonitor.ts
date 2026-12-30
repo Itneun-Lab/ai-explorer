@@ -11,7 +11,7 @@ export type { BackgroundMark as BackgroundItem } from '../../shared/api.js';
  * still teal ring for it (WorkMark.svelte); the spinner is for working.
  *
  *  - claude, codex: not 'working', and a process the CLI started after its
- *    first work in this run (SessionManager.extraProcessList — the rule 대기
+ *    first work in this run (SessionManager.extraProcessList — the rule 유휴 탭 자동 종료
  *    uses) is seen on two scans in a row, so a tool command still exiting at
  *    the stop doesn't flash the mark. claude's "N background agents to
  *    finish" at the stop counts too: those run inside claude, with no
@@ -36,7 +36,7 @@ export type { BackgroundMark as BackgroundItem } from '../../shared/api.js';
  *
  * Memory only. Scans only running claude/codex/agy tabs every
  * BACKGROUND_SCAN_MS; drops a tab at once when it starts working or its work
- * state ends, and when the set of tabs changes (ended, 대기, reopened).
+ * state ends, and when the set of tabs changes (ended, closed, reopened).
  */
 
 export const BACKGROUND_SCAN_MS = 5_000;

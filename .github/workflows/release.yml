@@ -123,7 +123,7 @@ jobs:
               Start-Sleep 2
               $app.Refresh()
               if ($app.HasExited) { throw "app exited with $($app.ExitCode)" }
-              $ready = $app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -eq 'AI Explorer' -and (Test-Path $db)
+              $ready = $app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -like '*AI Explorer' -and (Test-Path $db)
             } until ($ready -or (Get-Date) -gt $deadline)
             if (-not $ready) { throw "window or daemon did not come up (title: '$($app.MainWindowTitle)')" }
             Start-Sleep 10

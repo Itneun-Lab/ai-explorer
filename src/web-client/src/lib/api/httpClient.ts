@@ -127,14 +127,18 @@ export class HttpClient {
   }
 
   /** Suspend a running session: kills the PTY but keeps the row restorable
-   *  (orphaned) — the "탭 닫기" action, distinct from killSession (full
-   *  termination → exited). Mirrors the idle-suspend monitor's effect. */
-  async suspendSession(id: string): Promise<void> {
-    await this.fetchJson(`/api/sessions/${encodeURIComponent(id)}/suspend`, { method: 'POST' });
+   *  (orphaned) — the "세션 닫기" action, distinct from killSession (full
+   *  termination → exited). Same effect as 유휴 탭 자동 종료. `reopening`: closed
+   *  only to be opened again by the caller; the next app start opens it if not. */
+  async suspendSession(id: string, reopening = false): Promise<void> {
+    await this.fetchJson(`/api/sessions/${encodeURIComponent(id)}/suspend`, {
+      method: 'POST',
+      ...(reopening ? { body: JSON.stringify({ reopening }) } : {}),
+    });
   }
 
-  /** 대기 전환 제안 › 대기 적용: the daemon checks the tab once more, then
-   *  puts it to 대기 or says why not. */
+  /** 세션 닫기 제안 › 세션 닫기: the daemon checks the tab once more, then
+   *  closes it or says why not. */
   async acceptStandbyOffer(id: string, since?: number): Promise<StandbyAcceptResult> {
     return this.fetchJson(`/api/standby-offers/${encodeURIComponent(id)}/accept`, {
       method: 'POST',
@@ -142,7 +146,7 @@ export class HttpClient {
     });
   }
 
-  /** 대기 전환 제안 › × / 돌아가기: not offered again until it works again.
+  /** 세션 닫기 제안 › × / 돌아가기: not offered again until it works again.
    *  `since` names the offer shown, so a late click leaves a newer one. */
   async dismissStandbyOffer(id: string, since?: number): Promise<void> {
     await this.fetchJson(`/api/standby-offers/${encodeURIComponent(id)}/dismiss`, {
@@ -224,7 +228,7 @@ export class HttpClient {
     return r.id;
   }
 
-  /** 모델 바꾸기: set a tab's model and effort (null = the CLI's default). A
+  /** 이 CLI 기본모델 변경: set a tab's model and effort (null = the CLI's default). A
    *  running tab is restarted on its conversation and answers with its new
    *  id; one with no process only has the values saved and keeps its id.
    *  A ToolUpdatingError before anything was stopped. */

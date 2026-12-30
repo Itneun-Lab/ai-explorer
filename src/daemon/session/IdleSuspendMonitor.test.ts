@@ -35,14 +35,13 @@ function makeMonitor(opts: {
   inBackground?: (id: string) => boolean;
   /** false = 세로탭 그룹 is the screen style (pane actives are not on screen). */
   panesShown?: boolean;
-  /** Tabs on screen may go to 대기 (the notice was answered). Default false. */
+  /** Tabs on screen may be closed (the notice was answered). Default false. */
   visibleStandby?: boolean;
   draft?: (id: string) => boolean;
   cliState?: (id: string) => 'starting' | 'up' | 'gone' | null;
   shellUsers?: (id: string) => string[] | null;
 }) {
   const suspend = vi.fn();
-  const standby = vi.fn();
   const store = {
     listSessions: (status: string): SessionRow[] => (status === 'running' ? opts.running : []),
     listPanes: (): PaneRow[] => opts.panes,
@@ -57,7 +56,6 @@ function makeMonitor(opts: {
     store: store as never,
     sm: {
       suspend,
-      standby,
       workInfo: opts.work ?? (() => null),
       everWorked: opts.everWorked ?? (() => false),
       extraProcesses: opts.extra ?? (() => []),
@@ -75,7 +73,7 @@ function makeMonitor(opts: {
     ...(opts.panesShown !== undefined ? { panesShown: () => opts.panesShown! } : {}),
     ...(opts.visibleStandby !== undefined ? { visibleStandby: () => opts.visibleStandby! } : {}),
   });
-  return { monitor, suspend, standby };
+  return { monitor, suspend };
 }
 
 describe('IdleSuspendMonitor.tick', () => {
@@ -83,7 +81,7 @@ describe('IdleSuspendMonitor.tick', () => {
     // The panes table still names an active tab per 영역별 pane, but under
     // 세로탭 그룹 only the reported screen is shown.
     const id = '11111111-2222-3333-4444-555555555555';
-    const { monitor, suspend, standby } = makeMonitor({
+    const { monitor, suspend } = makeMonitor({
       running: [row({ id: 'a' }), row({ id: 'b', cliSessionId: id })],
       panes: [pane('a'), pane('b', 'pane-top-right')],
       now: 3 * TEN_MIN,
@@ -93,8 +91,8 @@ describe('IdleSuspendMonitor.tick', () => {
       work: () => ({ state: 'done', since: TEN_MIN, background: 0 }) as WorkInfo,
     });
     monitor.tick();
-    expect(suspend).toHaveBeenCalledWith('a');
-    expect(standby).toHaveBeenCalledWith('b');
+    expect(suspend).toHaveBeenCalledWith('a', 'idle');
+    expect(suspend).toHaveBeenCalledWith('b', 'idle');
   });
 
   it('세로탭 그룹: a tab on the reported screen is still spared', () => {
@@ -107,7 +105,7 @@ describe('IdleSuspendMonitor.tick', () => {
     });
     monitor.tick();
     expect(suspend).toHaveBeenCalledTimes(1);
-    expect(suspend).toHaveBeenCalledWith('a');
+    expect(suspend).toHaveBeenCalledWith('a', 'idle');
   });
 
   it('영역별 탭: a pane\'s active tab is spared (on screen)', () => {
@@ -130,7 +128,7 @@ describe('IdleSuspendMonitor.tick', () => {
     });
     monitor.tick();
     expect(suspend).toHaveBeenCalledTimes(1);
-    expect(suspend).toHaveBeenCalledWith('b');
+    expect(suspend).toHaveBeenCalledWith('b', 'idle');
   });
 
   it('suspends a hidden, quiet, settled session', () => {
@@ -140,7 +138,7 @@ describe('IdleSuspendMonitor.tick', () => {
       now: TEN_MIN, // now-lastSeenAt == now-createdAt == threshold (>= passes)
     });
     monitor.tick();
-    expect(suspend).toHaveBeenCalledWith('a');
+    expect(suspend).toHaveBeenCalledWith('a', 'idle');
   });
 
   it('spares the active (visible) tab', () => {
@@ -187,7 +185,7 @@ describe('IdleSuspendMonitor.tick', () => {
   it('spares a tab with the background mark, under either rule (agy tasks, claude agents)', () => {
     const U = '11111111-2222-4333-8444-555555555555';
     const NOW = 100 * 60_000;
-    const { monitor, suspend, standby } = makeMonitor({
+    const { monitor, suspend } = makeMonitor({
       running: [
         row({ id: 'agy', tool: 'agy' as never, command: 'agy', createdAt: 0, lastSeenAt: 0 }),
         row({ id: 'cl', cliSessionId: U, createdAt: 0, lastSeenAt: 0 }),
@@ -203,8 +201,7 @@ describe('IdleSuspendMonitor.tick', () => {
     });
     monitor.tick();
     expect(suspend).toHaveBeenCalledTimes(1);
-    expect(suspend).toHaveBeenCalledWith('quiet');
-    expect(standby).not.toHaveBeenCalled();
+    expect(suspend).toHaveBeenCalledWith('quiet', 'idle');
   });
 
   it('treats a session with no pane as hidden', () => {
@@ -214,11 +211,11 @@ describe('IdleSuspendMonitor.tick', () => {
       now: TEN_MIN,
     });
     monitor.tick();
-    expect(suspend).toHaveBeenCalledWith('a');
+    expect(suspend).toHaveBeenCalledWith('a', 'idle');
   });
 });
 
-describe('IdleSuspendMonitor — 대기 전환 (claude/codex with a conversation id)', () => {
+describe('IdleSuspendMonitor — the rest rule (claude/codex with a conversation id)', () => {
   const U = '11111111-2222-4333-8444-555555555555';
   const NOW = 100 * 60_000;
   const conv = (over: Partial<SessionRow> = {}): SessionRow =>
@@ -227,11 +224,10 @@ describe('IdleSuspendMonitor — 대기 전환 (claude/codex with a conversation
     ({ state: 'done', since, runMs: 5000, ...(background ? { background } : {}) });
   const hidden = [pane('other')];
 
-  it('done for the set minutes, nothing left running: 대기 (output since doesn’t matter)', () => {
+  it('done for the set minutes, nothing left running: closed (output since doesn’t matter)', () => {
     const t = makeMonitor({ running: [conv()], panes: hidden, now: NOW, work: () => done(NOW - TEN_MIN), everWorked: () => true });
     t.monitor.tick();
-    expect(t.standby).toHaveBeenCalledWith('a');
-    expect(t.suspend).not.toHaveBeenCalled();
+    expect(t.suspend).toHaveBeenCalledWith('a', 'idle');
   });
 
   it('not yet: done too recently, a background shell, a new process, or processes unreadable', () => {
@@ -244,7 +240,6 @@ describe('IdleSuspendMonitor — 대기 전환 (claude/codex with a conversation
     for (const c of cases) {
       const t = makeMonitor(c);
       t.monitor.tick();
-      expect(t.standby).not.toHaveBeenCalled();
       expect(t.suspend).not.toHaveBeenCalled();
     }
   });
@@ -256,7 +251,6 @@ describe('IdleSuspendMonitor — 대기 전환 (claude/codex with a conversation
         work: () => ({ state, since: 0 }), everWorked: () => true,
       });
       t.monitor.tick();
-      expect(t.standby).not.toHaveBeenCalled();
       expect(t.suspend).not.toHaveBeenCalled();
     }
   });
@@ -265,35 +259,34 @@ describe('IdleSuspendMonitor — 대기 전환 (claude/codex with a conversation
     const idle: WorkInfo = { state: 'idle', since: NOW - TEN_MIN };
     const t = makeMonitor({ running: [conv()], panes: hidden, now: NOW, work: () => idle, everWorked: () => true });
     t.monitor.tick();
-    expect(t.standby).toHaveBeenCalledWith('a');
+    expect(t.suspend).toHaveBeenCalledWith('a', 'idle');
     const u = makeMonitor({ running: [conv()], panes: hidden, now: NOW, work: () => idle, everWorked: () => true, extra: () => ['node.exe'] });
     u.monitor.tick();
-    expect(u.standby).not.toHaveBeenCalled();
+    expect(u.suspend).not.toHaveBeenCalled();
   });
 
-  it('never worked since it started: the old quiet-and-settled rule, but as 대기', () => {
+  it('never worked since it started: the old quiet-and-settled rule, on screen too', () => {
     const idle: WorkInfo = { state: 'idle', since: 0 };
     const quiet = makeMonitor({ running: [conv({ lastSeenAt: 0 })], panes: hidden, now: NOW, work: () => idle });
     quiet.monitor.tick();
-    expect(quiet.standby).toHaveBeenCalledWith('a');
+    expect(quiet.suspend).toHaveBeenCalledWith('a', 'idle');
     const busy = makeMonitor({ running: [conv({ lastSeenAt: NOW - 1000 })], panes: hidden, now: NOW, work: () => idle });
     busy.monitor.tick();
-    expect(busy.standby).not.toHaveBeenCalled();
     expect(busy.suspend).not.toHaveBeenCalled();
   });
 
-  it('a visible tab goes to 대기 too once it has no work (영역별 활성 탭, 세로탭 화면)', () => {
+  it('a visible tab is closed too once it has no work (영역별 활성 탭, 세로탭 화면)', () => {
     const active = makeMonitor({
       running: [conv()], panes: [pane('a')], now: NOW, work: () => done(0), everWorked: () => true, visibleStandby: true,
     });
     active.monitor.tick();
-    expect(active.standby).toHaveBeenCalledWith('a');
+    expect(active.suspend).toHaveBeenCalledWith('a', 'idle');
     const onScreen = makeMonitor({
       running: [conv()], panes: hidden, now: NOW, work: () => done(0), everWorked: () => true,
       isVisible: (x) => x === 'a', panesShown: false, visibleStandby: true,
     });
     onScreen.monitor.tick();
-    expect(onScreen.standby).toHaveBeenCalledWith('a');
+    expect(onScreen.suspend).toHaveBeenCalledWith('a', 'idle');
   });
 
   it('until the notice is answered, a visible tab is left as before (hidden ones still go)', () => {
@@ -302,8 +295,8 @@ describe('IdleSuspendMonitor — 대기 전환 (claude/codex with a conversation
       work: () => done(0), everWorked: () => true, visibleStandby: false,
     });
     t.monitor.tick();
-    expect(t.standby).toHaveBeenCalledTimes(1);
-    expect(t.standby).toHaveBeenCalledWith('b');
+    expect(t.suspend).toHaveBeenCalledTimes(1);
+    expect(t.suspend).toHaveBeenCalledWith('b', 'idle');
   });
 
   it('a visible tab still waits for its work, a question, typing, a draft and its processes', () => {
@@ -320,7 +313,6 @@ describe('IdleSuspendMonitor — 대기 전환 (claude/codex with a conversation
     for (const c of cases) {
       const t = makeMonitor(c);
       t.monitor.tick();
-      expect(t.standby).not.toHaveBeenCalled();
       expect(t.suspend).not.toHaveBeenCalled();
     }
   });
@@ -337,20 +329,19 @@ describe('IdleSuspendMonitor — 대기 전환 (claude/codex with a conversation
     for (const c of cases) {
       const t = makeMonitor(c);
       t.monitor.tick();
-      expect(t.standby).not.toHaveBeenCalled();
+      expect(t.suspend).not.toHaveBeenCalled();
     }
     const empty = makeMonitor({ ...base, cliState: () => 'gone', shellUsers: () => [] });
     empty.monitor.tick();
-    expect(empty.standby).toHaveBeenCalledWith('a');
+    expect(empty.suspend).toHaveBeenCalledWith('a', 'idle');
   });
 
-  it('a visible tab without 대기 (no id) is still never ended', () => {
+  it('a visible tab without an id is still never ended', () => {
     const t = makeMonitor({
       running: [conv({ cliSessionId: null, lastSeenAt: 0 })], panes: [pane('a')], now: NOW,
       work: () => done(0), everWorked: () => true, visibleStandby: true,
     });
     t.monitor.tick();
-    expect(t.standby).not.toHaveBeenCalled();
     expect(t.suspend).not.toHaveBeenCalled();
   });
 
@@ -363,7 +354,6 @@ describe('IdleSuspendMonitor — 대기 전환 (claude/codex with a conversation
     ];
     const t = makeMonitor({ running: rows, panes: hidden, now: TEN_MIN, work: () => done(0), everWorked: () => true });
     t.monitor.tick();
-    expect(t.standby).not.toHaveBeenCalled();
     expect(t.suspend.mock.calls.map((c) => c[0])).toEqual(['noid', 'bad', 'sh', 'dev']);
   });
 
@@ -373,24 +363,22 @@ describe('IdleSuspendMonitor — 대기 전환 (claude/codex with a conversation
       typedAt: () => NOW - TEN_MIN + 1,
     });
     typing.monitor.tick();
-    expect(typing.standby).not.toHaveBeenCalled();
     expect(typing.suspend).not.toHaveBeenCalled();
     const typedLongAgo = makeMonitor({
       running: [conv()], panes: hidden, now: NOW, work: () => done(NOW - 3 * TEN_MIN), everWorked: () => true,
       typedAt: () => NOW - TEN_MIN,
     });
     typedLongAgo.monitor.tick();
-    expect(typedLongAgo.standby).toHaveBeenCalledWith('a');
+    expect(typedLongAgo.suspend).toHaveBeenCalledWith('a', 'idle');
   });
 
-  it('flags that pick the conversation (--continue): no 대기, the old rule', () => {
+  it('flags that pick the conversation (--continue): the old rule', () => {
     const t = makeMonitor({
       running: [conv({ lastSeenAt: 0 })], panes: hidden, now: NOW, work: () => done(0), everWorked: () => true,
       flagsChoose: true,
     });
     t.monitor.tick();
-    expect(t.standby).not.toHaveBeenCalled();
-    expect(t.suspend).toHaveBeenCalledWith('a');
+    expect(t.suspend).toHaveBeenCalledWith('a', 'idle');
   });
 
   it('one tab failing does not stop the scan', () => {
@@ -399,6 +387,6 @@ describe('IdleSuspendMonitor — 대기 전환 (claude/codex with a conversation
       work: (id) => { if (id === 'x') throw new Error('boom'); return done(0); }, everWorked: () => true,
     });
     t.monitor.tick();
-    expect(t.standby).toHaveBeenCalledWith('y');
+    expect(t.suspend).toHaveBeenCalledWith('y', 'idle');
   });
 });

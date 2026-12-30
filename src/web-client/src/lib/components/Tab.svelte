@@ -6,7 +6,7 @@
   import { tabInfoStore } from '../stores/tabInfoStore.svelte';
   import { tabTooltip } from '../tabInfoText';
 
-  let { tool, label, active, badge = null, dragging = false, orphaned = false, standby = false, loading = false,
+  let { tool, label, active, badge = null, dragging = false, orphaned = false, loading = false,
         activity = false, pinned = false, workSid, infoSid, infoCliId,
         onActivate, onClose, onTogglePin, onRename, onContextMenu, onDragStart, onDragEnd }:
     { tool: Tool; label: string; active: boolean;
@@ -15,8 +15,6 @@
       badge?: string | null | undefined;
       dragging?: boolean;
       orphaned?: boolean;
-      /** 대기: the app put it to rest. Not faded; a small mark instead. */
-      standby?: boolean;
       loading?: boolean;
       /** New output arrived while this tab was hidden — shows the dot. */
       activity?: boolean;
@@ -39,8 +37,7 @@
       onDragStart: (ev: DragEvent) => void;
       onDragEnd: () => void; } = $props();
 
-  const baseTitle = $derived(orphaned ? `${label} (클릭하여 복원)`
-    : standby ? `${label} (대기 중 · 열고 키를 누르면 같은 대화로 이어서 시작)`
+  const baseTitle = $derived(orphaned ? `${label} (세션 닫힘 · 클릭하면 다시 엶)`
     : pinned ? `${label} (고정됨)` : label);
   const tooltip = $derived(tabTooltip(baseTitle, infoSid ? tabInfoStore.peek(infoSid, infoCliId) : null));
 
@@ -96,8 +93,7 @@
     <span class="label" class:has-badge={!!badge}>{label}</span>
     {#if badge}<span class="model-badge" title={`모델: ${badge}`}>{badge}</span>{/if}
   {/if}
-  {#if standby}<span class="standby-mark" aria-label="대기">대기</span>
-  {:else if workSid}<WorkMark sid={workSid} color={TOOL_COLORS[tool]} />{/if}
+  {#if workSid}<WorkMark sid={workSid} color={TOOL_COLORS[tool]} />{/if}
   {#if workSid}<ScheduleMark sid={workSid} />{/if}
   {#if activity && !active}
     <span class="act-dot" title="새 출력" aria-label="새 출력"></span>
@@ -152,11 +148,6 @@
   .tab.orphaned::before { opacity: 0.4; }
   .tab.orphaned:hover { opacity: 0.85; background: #2e2e2e; }
   .tab.orphaned.loading { opacity: 1; cursor: progress; }
-  /* 대기: looks like a live tab, with a small mark where the work mark goes. */
-  .standby-mark {
-    flex-shrink: 0; margin-left: 5px; padding: 0 4px; border-radius: 3px;
-    font-size: 0.68rem; line-height: 14px; color: #8fb3e8; background: rgba(64, 128, 255, 0.14);
-  }
   .spinner {
     width: 11px; height: 11px;
     border: 2px solid #444;

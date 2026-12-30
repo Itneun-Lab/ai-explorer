@@ -8,7 +8,7 @@
 
   /**
    * 모델 고르기 창 — one window for the 새 탭 menu (`mode` 'new') and the tab
-   * menu's 모델 바꾸기… ('change'). The CLI's own default comes first, then
+   * menu's 이 CLI 기본모델 변경… ('change'). The CLI's own default comes first, then
    * the models picked last, then what the daemon lists (it keeps the list
    * for a while; 새로 고침 reads it again). A name that is in no list can be
    * typed and used as it is when it passes isValidModel. The list is only a

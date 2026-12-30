@@ -30,7 +30,7 @@
     mode: ViewMode;
     onMode: (mode: ViewMode) => void;
     onBack: () => void;
-    /** The screen socket said the tab ended / went to standby / was replaced. */
+    /** The screen socket said the tab ended / was closed / was replaced. */
     onEnded: () => void;
   }
 

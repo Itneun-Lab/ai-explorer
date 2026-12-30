@@ -57,7 +57,7 @@ export class LiveTab {
   draft = 0;
   draftAt: number | undefined;
   /** When the user last typed into the tab (or a schedule sent its prompt);
-   *  read only by 대기 (lastTypedAt). */
+   *  read only by 유휴 탭 자동 종료 (lastTypedAt). */
   typedAt: number | undefined;
   /** deliverPrompt's pending waits; null until the first one. Cancelled when
    *  the tab ends. */

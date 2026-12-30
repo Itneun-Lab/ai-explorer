@@ -1,6 +1,6 @@
 <script lang="ts">
   import { TOOL_COLORS } from '../constants';
-  import { isStandby, type SessionRow } from '../api/types';
+  import { isClosed, type SessionRow } from '../api/types';
   import { getInstance } from '../terminal/instanceRegistry';
   import { workStateStore } from '../stores/workStateStore.svelte';
   import { tabInfoStore } from '../stores/tabInfoStore.svelte';
@@ -144,7 +144,7 @@
   class="header"
   class:open
   class:inactive
-  class:orphaned={active?.status === 'orphaned' && !isStandby(active)}
+  class:orphaned={active != null && isClosed(active)}
   bind:this={headerEl}
   style:--tool-color={active ? TOOL_COLORS[active.tool] : '#666'}
   class:dragging
@@ -185,14 +185,13 @@
         class="row"
         class:active={s.id === activeSid}
         class:hl={i === highlight}
-        class:orphaned={s.status === 'orphaned' && !isStandby(s)}
+        class:orphaned={isClosed(s)}
         data-idx={i}
         role="option"
         tabindex="-1"
         aria-selected={s.id === activeSid}
         style:--tool-color={TOOL_COLORS[s.tool]}
-        title={withInfo(s, isStandby(s) ? `${label(s)} (대기 중 · 열고 키를 누르면 같은 대화로 이어서 시작)`
-          : s.status === 'orphaned' ? `${label(s)} (클릭하여 복원)` : s.cwd)}
+        title={withInfo(s, isClosed(s) ? `${label(s)} (세션 닫힘 · 클릭하면 다시 엶)` : s.cwd)}
         onclick={() => pick(s)}
         onkeydown={() => { /* handled on the list */ }}
         onmouseenter={() => { highlight = i; tabInfoStore.hover(s); }}
@@ -202,8 +201,7 @@
         <span class="stripe" aria-hidden="true"></span>
         {#if restoringIds.has(s.id)}<span class="spinner" aria-hidden="true"></span>{/if}
         <span class="label">{label(s)}</span>
-        {#if isStandby(s)}<span class="state standby">대기</span>
-        {:else if s.status === 'orphaned'}<span class="state">닫힘</span>{/if}
+        {#if isClosed(s)}<span class="state">닫힘</span>{/if}
         <WorkMark sid={s.id} color={TOOL_COLORS[s.tool]} />
         <ScheduleMark sid={s.id} />
         {#if hasActivity(s.id) && s.id !== activeSid}<span class="act-dot" title="새 출력" aria-label="새 출력"></span>{/if}
@@ -321,7 +319,6 @@
   .row.orphaned { font-style: italic; }
   .row.orphaned .label, .row.orphaned .stripe { opacity: 0.55; }
   .state { flex-shrink: 0; font-size: 0.7rem; color: #888; font-style: normal; }
-  .state.standby { color: #8fb3e8; }
   .act-dot {
     width: 7px; height: 7px; border-radius: 50%;
     background: #4080ff;

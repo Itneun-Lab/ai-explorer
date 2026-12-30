@@ -185,7 +185,7 @@ describe.each(screens)('$name — 같은 폴더에 같은 CLI 탭이 있을 때'
       expect(creates()).toHaveLength(0);
     });
 
-    it('a closed (faded) or 대기 tab of the folder is asked about too', async () => {
+    it('a closed (faded) tab of the folder is asked about too', async () => {
       for (const over of [{ status: 'orphaned' }, { status: 'orphaned', standbyAt: 9 }] as const) {
         sessionsStore.sessions = [row(over)];
         await pickRecent();

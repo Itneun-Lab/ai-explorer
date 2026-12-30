@@ -1,9 +1,9 @@
-import { isStandby, type SessionRow } from './api/types';
+import { staysClosed, type SessionRow } from './api/types';
 
 /**
  * Start-up auto-restore in 영역별 탭: each pane gets back the tab it showed
- * when the app closed (`shown`, from the panes table) — restored, or, for a
- * 대기 tab, shown at rest. A pane with no such record, or whose tab is no
+ * when the app closed (`shown`, from the panes table) — restored, or, for one
+ * closed on purpose, shown closed. A pane with no such record, or whose tab is no
  * longer one of its closed tabs, gets none: its tabs stay faded (restored on
  * click) and it shows "pick a tab". Before v3.5.53 the most recently active
  * output won, so a tab a schedule ran in at night took the pane over.
@@ -22,7 +22,7 @@ export function pickStartupTabs(
     const sid = shown.get(pane);
     const s = sid === undefined ? undefined : sessions.find((x) => x.id === sid);
     if (!s || s.paneId !== pane || s.status !== 'orphaned') continue;
-    (isStandby(s) ? rest : restore).push(s);
+    (staysClosed(s) ? rest : restore).push(s);
   }
   return { restore, rest };
 }

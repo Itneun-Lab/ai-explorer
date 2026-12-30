@@ -55,7 +55,7 @@ describe('standbyOfferStore', () => {
     expect(store.shown).toEqual([]);
   });
 
-  it('보기 then 대기 적용: back to where the user was, even when the withdrawal arrives first', async () => {
+  it('보기 then 세션 닫기: back to where the user was, even when the withdrawal arrives first', async () => {
     const reply = deferred<StandbyAcceptResult>();
     accept.mockReturnValue(reply.promise);
     store.view('A');
@@ -73,7 +73,7 @@ describe('standbyOfferStore', () => {
     expect(store.viewing).toBeNull();
   });
 
-  it('보기 on another tab while 대기 적용 is pending: the late reply does not pull the user back', async () => {
+  it('보기 on another tab while 세션 닫기 is pending: the late reply does not pull the user back', async () => {
     const reply = deferred<StandbyAcceptResult>();
     accept.mockReturnValue(reply.promise);
     store.view('A');

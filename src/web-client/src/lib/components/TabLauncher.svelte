@@ -89,7 +89,7 @@
   type LaunchTarget = { groupId: string; slot: number; layout: GroupLayout } | null;
 
   async function createTab(tool: Tool, name: string, cwd: string, resume = false, choice: TabModel = NO_MODEL_CHOICE, at: LaunchTarget = target): Promise<void> {
-    // Same CLI already open (or closed / 대기) on this folder: claude asks, the
+    // Same CLI already open (or closed) on this folder: claude asks, the
     // other CLIs move there; a model or effort picked for this tab asks for a
     // tab of its own, on a new conversation (see twinTab.ts decideTwin).
     const d = decideTwin(sessionsStore.sessions, tool, cwd, resume, choice);

@@ -30,8 +30,9 @@ export interface SessionRow {
    *  Independent of paneId, which keeps the tab's place in the pane layout. */
   groupId?: string | null;
   groupSlot?: number | null;
-  /** 대기: the app ended the CLI to free memory; a key press continues the
-   *  same conversation. Null/absent = the user closed it (or it's running). */
+  /** When the session was closed on purpose: 세션 닫기, or the app's 유휴 탭
+   *  자동 종료. Such a tab is not reopened at app start (staysClosed). Null on
+   *  a closed tab = the app quit while it ran, so the next start may reopen it. */
   standbyAt?: number | null;
   /** Place in the tab bar (ascending), kept across restarts and reopens.
    *  The list itself comes running first, most recently seen first. */
@@ -53,7 +54,7 @@ export function compareTabOrder(a: Pick<SessionRow, 'tabOrder'>, b: Pick<Session
 }
 
 /** Where a tab stands (daemon http/routes/sessions.ts SessionInfoState). */
-export type TabInfoState = 'running' | 'starting' | 'cli-gone' | 'standby' | 'closed' | 'exited';
+export type TabInfoState = 'running' | 'starting' | 'cli-gone' | 'closed' | 'exited';
 
 /** GET /api/sessions/:id/info — what the app and the CLI each know about one
  *  tab. Reachable from the app's own window only: the remote web has its own
@@ -80,8 +81,16 @@ export interface TabInfo {
   conversation: { id: string | null; title: string | null } | null;
 }
 
-/** A 대기 tab: closed by the app, not by the user. */
-export const isStandby = (s: Pick<SessionRow, 'status' | 'standbyAt'>): boolean =>
+/** 세션 닫힘: the tab is there, its CLI is not; opening it continues the
+ *  same conversation (see keepsConversation). One state on screen, whoever closed it. */
+export const isClosed = (s: Pick<SessionRow, 'status'>): boolean => s.status === 'orphaned';
+
+/** Reopening goes on with the tab's conversation; the other tools start anew. */
+export const keepsConversation = (s: Pick<SessionRow, 'tool'>): boolean =>
+  s.tool === 'claude' || s.tool === 'codex' || s.tool === 'agy';
+
+/** A closed tab that app start leaves closed (see SessionRow.standbyAt). */
+export const staysClosed = (s: Pick<SessionRow, 'status' | 'standbyAt'>): boolean =>
   s.status === 'orphaned' && s.standbyAt != null;
 
 /** A 세로탭 그룹: one screen of 2 or 4 slots, one tab per slot. */
@@ -184,7 +193,7 @@ export interface WorkInfo {
   /** done: background agents claude reported it still waits for at the stop
    *  ("1 background agent to finish"). They run inside claude, with no
    *  process of their own, so this is the only sign of them. Also kept on
-   *  idle after a run too short to be work. Not read by 대기 or the work-done
+   *  idle after a run too short to be work. Not read by 유휴 탭 자동 종료 or the work-done
    *  notification (they read `background`); listeners hear it with the stop
    *  only, a line drawn just after updates it quietly (see set). */
   agents?: number;
@@ -228,7 +237,7 @@ export interface ContextInfo {
   at: number;
 }
 
-/** A tab 확인 후 offers for 대기 (shown in the window's card). */
+/** A tab 확인 후 offers for closing (shown in the window's card). */
 export interface StandbyOffer {
   id: string;
   /** When its work ended (WorkInfo.since; for a tab that never worked, when
@@ -236,7 +245,7 @@ export interface StandbyOffer {
   since: number;
 }
 
-/** Why 대기 적용 left the tab as it was. */
+/** Why 세션 닫기 left the tab as it was. */
 export type StandbyRefusal =
   | 'closed'          // not running any more (closed, already resting)
   | 'no-conversation' // the app doesn't know its conversation
@@ -274,7 +283,7 @@ export type ServerWsMsg =
   // Context size of claude/codex tabs: every tab with a value on connect
   // (`full`), then each change (`used: null`: no value any more).
   | { t: 'context'; full?: boolean; items: ContextItem[] }
-  // 대기 전환 방식 확인 후: the tabs offered for 대기, the whole list on
+  // 세션 닫는 방식 확인 후: the tabs offered for closing, the whole list on
   // connect and on every change (daemon IdleSuspendMonitor).
   | { t: 'standby-offers'; items: StandbyOffer[] }
   // Tab schedules (daemon schedule/ScheduleService.ts): re-fetch the list;
@@ -286,7 +295,7 @@ export type ServerWsMsg =
   | { t: 'error'; sid?: string; code: string; message: string };
 
 /** 탭 예약 작업 — GET /api/schedules (daemon http/routes/schedules.ts). */
-export type ScheduleTargetState = 'running' | 'cli-off' | 'standby' | 'closed' | 'gone';
+export type ScheduleTargetState = 'running' | 'cli-off' | 'closed' | 'gone';
 export type ScheduleNoticeKind = 'added' | 'skipped' | 'failed' | 'missed';
 export type RunOutcome = 'waiting' | 'delivered' | 'skipped' | 'missed' | 'failed';
 

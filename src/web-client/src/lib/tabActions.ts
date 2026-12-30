@@ -1,4 +1,4 @@
-import { isStandby, type SessionRow } from './api/types';
+import { isClosed, staysClosed, type SessionRow } from './api/types';
 import { sessionsStore } from './stores/sessionsStore.svelte';
 import { layoutStore, type PaneId } from './stores/layoutStore.svelte';
 import { closedTabsStore } from './stores/closedTabsStore.svelte';
@@ -26,8 +26,7 @@ export { RESTART_TAB_LABEL };
  */
 
 /** After a failed restart: the daemon keeps the old tab as a faded
- *  placeholder that restores on click, but as the pane's active tab it would
- *  render blank (검은 화면). If `sid` is `paneId`'s active tab and no longer
+ *  placeholder that restores on click; the pane goes on to a live one. If `sid` is `paneId`'s active tab and no longer
  *  running, show another running tab of the pane, or none (the pane's usual
  *  "pick a tab" prompt). Reads sessionsStore, so refresh it first. */
 export function leaveStoppedActive(paneId: PaneId, sid: string): void {
@@ -39,10 +38,11 @@ export function leaveStoppedActive(paneId: PaneId, sid: string): void {
   layoutStore.setActive(paneId, status(next) === 'running' ? next : null);
 }
 
-/** A tab the pane can draw: running, or 대기 (shown at rest). A closed
- *  (faded) tab renders blank until clicked (검은 화면). */
+/** A tab the pane may move to by itself: running, or closed on purpose. One
+ *  that was only cut off by an app quit would be reopened at the next start
+ *  for being the active tab, though it was never picked. */
 function canShow(s: SessionRow): boolean {
-  return s.status === 'running' || isStandby(s);
+  return s.status === 'running' || staysClosed(s);
 }
 
 /** If `s` was its pane's active tab, show the tab used before it — a running
@@ -59,7 +59,7 @@ function moveActiveAway(s: SessionRow): void {
 
 /** 탭 닫기: end the session and remove the tab (reopenable from 닫은 탭). */
 export async function closeTab(s: SessionRow): Promise<void> {
-  // It may have gone to 대기 while the close dialog was open: there is no
+  // It may have been closed (유휴 탭 자동 종료) while the close dialog was open: there is no
   // process left to end, only the tab to remove (a kill would do nothing).
   const current = sessionsStore.sessions.find((x) => x.id === s.id);
   if (current?.status === 'orphaned') { await discardTab(current); return; }
@@ -84,32 +84,32 @@ export async function suspendTab(s: SessionRow): Promise<void> {
   moveActiveAway(s);
 }
 
-/** 세션 닫기·대기 안내 applies to these tabs (the CLIs that keep a conversation). */
+/** 세션 닫기 안내 applies to these tabs (the CLIs that keep a conversation). */
 export function wantsHandoffHint(s: Pick<SessionRow, 'tool'>): boolean {
   return s.tool === 'claude' || s.tool === 'codex';
 }
 
-/** Before 세션 닫기·대기: reopening continues the tab's conversation, so a
+/** Before 세션 닫기: reopening continues the tab's conversation, so a
  *  long one comes back whole. A /clear alone isn't enough — the app picks up
  *  the new conversation's id only after a piece of work in it
  *  (daemon conversationTracker), hence the message after it. */
 export const HANDOFF_HINT =
-  '이어서 할 일이 남았다면 닫기 전에 이 탭에서 인계 메모(docs/handoff.md)를 쓰게 하고, /clear(Codex는 /new) 뒤 한 마디(예: "handoff 읽어줘")를 보내 두세요. 그래야 다시 열 때 지난 긴 대화 대신 새 대화로 이어집니다.';
+  '이어서 할 일이 남았다면 닫기 전에 인계 메모(docs/handoff.md)에 적혀 있는지 확인하고, /clear(Codex는 /new) 뒤 한 마디(예: "handoff 읽어줘")를 보내 두세요. 그래야 다시 열 때 지난 긴 대화 대신 새 대화로 이어집니다.';
 
 /** 세션 닫기's question on a Claude·Codex tab. */
 export function suspendTabMessage(s: SessionRow): string {
-  return `'${s.tabLabel ?? TOOL_LABELS[s.tool]}' 세션을 닫을까요? CLI를 끝내 메모리를 돌려받고 탭은 남깁니다. 탭을 누르면 대화를 이어서 다시 시작합니다.\n\n${HANDOFF_HINT}`;
+  return `'${s.tabLabel ?? TOOL_LABELS[s.tool]}' 세션을 닫을까요? CLI를 끝내 메모리를 돌려받고 탭은 남깁니다. 다시 열면 대화를 이어서 시작합니다.\n\n${HANDOFF_HINT}`;
 }
 
-/** Closing a tab with no process (대기 or closed): it is only removed, so no
+/** Closing a tab with no process : it is only removed, so no
  *  question first. If it was on display, show the tab used before it when
- *  the pane can draw that one (running or 대기), else the pane's prompt. */
+ *  the pane may move to that one (canShow), else the pane's prompt. */
 export async function discardTab(s: SessionRow): Promise<void> {
   await removeTab(s);
   moveActiveAway(s);
 }
 
-/** Remove a tab with no process (대기 or closed) and leave the pane's active
+/** Remove a tab with no process and leave the pane's active
  *  tab alone — the 세로탭 menu's way; discardTab also moves it. */
 export async function removeTab(s: Pick<SessionRow, 'id'>): Promise<void> {
   await sessionsStore.discardRestore(s.id);
@@ -148,10 +148,10 @@ export async function togglePin(s: Pick<SessionRow, 'id' | 'pinnedAt'>): Promise
   catch (err) { toastStore.show(`고정 변경 실패: ${errText(err)}`); }
 }
 
-/** 실행 중인 세션 › 대기 중: the tabs the app put to rest, the most recently
- *  rested first. Tabs the user closed (세션 닫기) are not among them. */
-export function standbyTabs(sessions: readonly SessionRow[]): SessionRow[] {
-  return sessions.filter(isStandby).sort((a, b) => (b.standbyAt ?? 0) - (a.standbyAt ?? 0));
+/** 실행 중인 세션 › 세션 닫힘: the closed tabs, the most recently closed first. */
+export function closedSessions(sessions: readonly SessionRow[]): SessionRow[] {
+  const at = (s: SessionRow): number => s.standbyAt ?? s.closedAt ?? 0;
+  return sessions.filter(isClosed).sort((a, b) => at(b) - at(a));
 }
 
 /** 탭 다시 시작's confirmation. What it continues: the tab's own
@@ -209,7 +209,7 @@ export async function restartTabWithNotice(sid: string, where: RestartPlace): Pr
   }
 }
 
-/** 모델 바꾸기's question for a running tab: the CLI is ended and started
+/** 이 CLI 기본모델 변경's question for a running tab: the CLI is ended and started
  *  again on the new choice, like 탭 다시 시작. */
 export function changeModelMessage(s: SessionRow, tm: TabModel): string {
   const tool = TOOL_LABELS[s.tool];
@@ -224,12 +224,12 @@ export function changeModelFailedText(err: unknown): string {
   // The tab was already restarted with other values (a second change sent
   // before the first one's new tab was known).
   if (err instanceof HttpError && err.status === 409 && err.message === 'tab-replaced') {
-    return '모델 바꾸기 실패: 탭이 이미 다른 값으로 다시 시작되었습니다. 탭을 확인한 뒤 다시 바꿔 주세요.';
+    return '이 CLI 기본모델 변경 실패: 탭이 이미 다른 값으로 다시 시작되었습니다. 탭을 확인한 뒤 다시 바꿔 주세요.';
   }
-  return `모델 바꾸기 실패: ${errText(err)}`;
+  return `이 CLI 기본모델 변경 실패: ${errText(err)}`;
 }
 
-/** 모델 바꾸기, once chosen (and confirmed, for a running tab): the daemon
+/** 이 CLI 기본모델 변경, once chosen (and confirmed, for a running tab): the daemon
  *  restarts a running tab on its conversation (a new id: `started`, as after
  *  탭 다시 시작) and only saves the values of one with no process (same id:
  *  nothing to show). Failures are reported here, as restartTabWithNotice does. */

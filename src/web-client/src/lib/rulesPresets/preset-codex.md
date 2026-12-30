@@ -17,5 +17,5 @@
 
 얼마나 찼는지는 /status로 본다. 한 단계가 끝났는데 같은 일을 이어 가야 하면 그 경계에서 /compact로 요약한다.
 요약만 보고 싶을 때는 /recap을 쓴다.
-작업 하나가 끝나면 docs/handoff.md를 쓴 뒤 /new나 새 탭을 사용자에게 제안한다.
+작업 하나가 끝나면 docs/handoff.md가 최신인지 확인하고 /new나 새 탭을 사용자에게 제안한다.
 자동 압축 한도(model_auto_compact_token_limit)는 따로 정하지 않고 모델 기본값을 쓴다.

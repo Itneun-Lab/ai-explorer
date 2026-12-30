@@ -5,7 +5,7 @@
   import { groupHex } from '../groups/groupColors';
   import { getInstance } from '../terminal/instanceRegistry';
   import { standbyFocus } from '../stores/standbyFocus.svelte';
-  import { isStandby } from '../api/types';
+  import { isClosed } from '../api/types';
 
   /** One 세로탭 그룹 = one screen: a 2- or 4-slot grid, one tab per slot. */
   let { group, current }: { group: TabGroup; current: boolean } = $props();
@@ -38,7 +38,7 @@
     groupsStore.toggleMaximize(max);
     if (!s) return;
     if (s.status === 'running') getInstance(s.id)?.focus();
-    else if (isStandby(s)) standbyFocus.request();
+    else if (isClosed(s)) standbyFocus.request();
   }
 </script>
 

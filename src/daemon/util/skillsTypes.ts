@@ -43,7 +43,10 @@ export interface CatalogEntry {
   include?: { from: string; to: string }[];
 }
 
-export interface SkillBundle { group: GroupInfo; skills: CatalogEntry[] }
+/** A file of the group itself (not of a skill) for one CLI: its hooks. */
+export interface GroupFile { cli: SkillTool; from: string; to: string }
+
+export interface SkillBundle { group: GroupInfo; skills: CatalogEntry[]; groupFiles: GroupFile[] }
 
 export class SkillBundleError extends Error {
   constructor(message: string) { super(message); this.name = 'SkillBundleError'; }

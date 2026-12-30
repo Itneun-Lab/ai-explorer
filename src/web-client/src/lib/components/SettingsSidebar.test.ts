@@ -180,7 +180,7 @@ describe('SettingsSidebar — 패널의 편집 값은 적용 때 한꺼번에 �
     expect(update.mock.calls[0]![0].autoUpdateCli).toBe(!before);
   });
 
-  it('CLI 버전: 설치 안내 창은 설정 오버레이 밖(body)에 떠서 대기 전환 카드 위에 온다', () => {
+  it('CLI 버전: 설치 안내 창은 설정 오버레이 밖(body)에 떠서 세션 닫기 제안 카드 위에 온다', () => {
     toolVersionsStore.loaded = true;
     toolVersionsStore.versions = [
       { tool: 'claude', current: null, latest: null, updateAvailable: false, managed: null, path: null },

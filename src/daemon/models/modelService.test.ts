@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { FIXED_EFFORTS } from '../../shared/tabModel.js';
+import { CLAUDE_MODEL_ALIASES, CLAUDE_MODEL_VERSIONS, claudeModelLabel, FIXED_EFFORTS } from '../../shared/tabModel.js';
 import { beginToolUpdate, endToolUpdate } from '../util/toolUpdateLock.js';
 import type { CodexList, ListRunResult, ListTool } from './modelLists.js';
 import {
@@ -33,12 +33,12 @@ function setup(o: Opts = {}) {
 afterEach(() => { _useModelServiceForTests(null); });
 
 describe('ModelService', () => {
-  it('claude: the fixed aliases and efforts, with nothing started or read', async () => {
+  it('claude: the fixed aliases, versions and efforts, with nothing started or read', async () => {
     const s = setup({ installed: async () => { throw new Error('not asked'); }, blocked: () => true });
     const r = await s.service.get('claude');
     expect(r).toEqual({
       tool: 'claude',
-      models: ['fable', 'opus', 'sonnet', 'haiku'].map((id) => ({ id, label: id })),
+      models: [...CLAUDE_MODEL_ALIASES, ...CLAUDE_MODEL_VERSIONS].map((id) => ({ id, label: claudeModelLabel(id) })),
       efforts: ['low', 'medium', 'high', 'xhigh', 'max'],
     });
     expect(s.runs).toEqual([]);
@@ -189,7 +189,7 @@ describe('ModelService', () => {
     // Another CLI, claude and codex are not stopped by agy's update.
     expect((await s.service.get('opencode')).models).toHaveLength(2);
     expect((await s.service.get('codex')).models).toHaveLength(1);
-    expect((await s.service.get('claude')).models).toHaveLength(4);
+    expect((await s.service.get('claude')).models.length).toBeGreaterThan(4);
     updating = false;
     expect((await s.service.get('agy')).models).toHaveLength(2);
   });
@@ -308,7 +308,7 @@ describe('the real service\'s update check', () => {
     try {
       expect(await modelService.get('agy')).toMatchObject({ tool: 'agy', models: [], error: MODEL_LIST_ERRORS.updating });
       // claude and codex are no CLI starts: they answer while agy updates.
-      expect((await modelService.get('claude')).models).toHaveLength(4);
+      expect((await modelService.get('claude')).models.length).toBeGreaterThan(4);
     } finally { endToolUpdate('agy'); }
   });
 });

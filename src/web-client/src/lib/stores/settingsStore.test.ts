@@ -207,7 +207,7 @@ describe('visibleStandbyToSend (설정 › 적용)', () => {
   });
 });
 
-describe('SettingsStore — the one-time 대기 notice', () => {
+describe('SettingsStore — the one-time 유휴 탭 자동 종료 notice', () => {
   const clientWith = (snap: Record<string, unknown>) => ({
     getSettings: vi.fn().mockResolvedValue({ dataPath: '/d', layoutMode: 'four', dataPathConfirmed: true, ...snap }),
     updateSettings: vi.fn().mockResolvedValue({ ok: true, cliUpdateNotice: null }),
@@ -250,7 +250,7 @@ describe('SettingsStore — the one-time 대기 notice', () => {
     expect([store.idleSuspendEnabled, store.standbyNoticeDue]).toEqual([true, false]);
   });
 
-  it('is due again for the later change (visible tabs go to 대기 too), until answered', async () => {
+  it('is due again for the later change (visible tabs are closed too), until answered', async () => {
     const earlier = new SettingsStore(clientWith({ idleSuspendEnabled: true, standbyNoticeSeen: true }));
     await earlier.load();
     expect(earlier.standbyNoticeDue).toBe(true);
@@ -265,7 +265,7 @@ describe('SettingsStore — the one-time 대기 notice', () => {
     expect([on.standbyNoticeSeen, on.standbyVisibleNoticeSeen, on.standbyNoticeDue]).toEqual([true, true, false]);
   });
 
-  it('보고 있는 탭도 대기: unset until chosen, and the toggle shows what applies', async () => {
+  it('보고 있는 탭도 닫기: unset until chosen, and the toggle shows what applies', async () => {
     const before = new SettingsStore(clientWith({ idleSuspendEnabled: true, standbyNoticeSeen: true }));
     await before.load();
     // Not chosen with it on: tabs on screen are left alone, so it shows off.
@@ -323,7 +323,7 @@ describe('SettingsStore — the one-time 대기 notice', () => {
     expect([store.standbyNoticeSeen, store.standbyVisibleNoticeSeen]).toEqual([true, true]);
   });
 
-  it('reads an unknown 대기 전환 방식 (a hand-edited config) as 자동, as the daemon runs it', async () => {
+  it('reads an unknown 세션 닫는 방식 (a hand-edited config) as 자동, as the daemon runs it', async () => {
     const odd = new SettingsStore(clientWith({ idleSuspendMode: 'x' }));
     await odd.load();
     expect(odd.idleSuspendMode).toBe('auto');

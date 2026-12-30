@@ -1,5 +1,5 @@
 import { HttpClient } from '../api/httpClient';
-import { isStandby, type ServerWsMsg, type StandbyOffer } from '../api/types';
+import { isClosed, type ServerWsMsg, type StandbyOffer } from '../api/types';
 import { TOOL_LABELS } from '../constants';
 import { slotCount, type Screen } from '../groups/groupModel';
 import { focusTab } from '../tabActions';
@@ -33,9 +33,9 @@ const groupsView: GroupsView = {
 };
 
 /**
- * 대기 전환 방식 확인 후: the tabs the daemon offers for 대기 (stream message
+ * 세션 닫는 방식 확인 후: the tabs the daemon offers for closing (stream message
  * 'standby-offers') and the card's actions. 보기 shows the tab and remembers
- * what was on screen; 대기 적용, 돌아가기 and × bring that back, unless the
+ * what was on screen; 세션 닫기, 돌아가기 and × bring that back, unless the
  * user has moved on meanwhile. Nothing here takes the keyboard: the card
  * keeps it where it was (StandbyOfferCard).
  */
@@ -45,9 +45,9 @@ class StandbyOfferStore {
   /** The offered tab put on screen by 보기, and where to go back to. A new
    *  object for every 보기, so a reply can tell whether it is still the one. */
   viewing = $state<Viewing | null>(null);
-  /** Tabs whose 대기 적용 or dismissal is under way. */
+  /** Tabs whose 세션 닫기 or dismissal is under way. */
   busy = $state<ReadonlySet<string>>(new Set());
-  /** A 한글 (IME) composition is under way somewhere: 대기 적용 waits, or the
+  /** A 한글 (IME) composition is under way somewhere: 세션 닫기 waits, or the
    *  syllable being typed would go with the CLI (it reaches the daemon only
    *  when the composition ends, so the daemon cannot see it). */
   private composing = false;
@@ -87,7 +87,7 @@ class StandbyOfferStore {
     this.offers = msg.items;
     // The viewed tab's offer went (typed into, working again, closed): the
     // user is on that tab now, so there is nothing to go back from — unless
-    // it went because of our own 대기 적용, whose reply goes back itself.
+    // it went because of our own 세션 닫기, whose reply goes back itself.
     const v = this.viewing;
     if (v && !this.busy.has(v.id) && !msg.items.some((o) => o.id === v.id)) this.viewing = null;
   }
@@ -126,12 +126,12 @@ class StandbyOfferStore {
     this.viewing = { id, back: afterShow(back, layoutStore, groupsView) };
   }
 
-  /** 대기 적용: the daemon checks the tab once more. Either way, if the tab
+  /** 세션 닫기: the daemon checks the tab once more. Either way, if the tab
    *  was being looked at (and still is), go back to where the user was. */
   async accept(id: string): Promise<void> {
     if (this.busy.has(id)) return;
     if (this.composing) {
-      toastStore.show('글자를 입력하는 중이라 대기로 바꾸지 않았습니다. 입력을 마친 뒤 다시 눌러 주세요.');
+      toastStore.show('글자를 입력하는 중이라 세션을 닫지 않았습니다. 입력을 마친 뒤 다시 눌러 주세요.');
       return;
     }
     const offer = this.offers.find((o) => o.id === id);
@@ -140,11 +140,11 @@ class StandbyOfferStore {
     this.setBusy(id, true);
     try {
       const r = await this.client.acceptStandbyOffer(id, offer?.since);
-      toastStore.show(r.ok ? `'${label}' 탭을 대기로 바꿨습니다. 키를 누르면 이어서 시작합니다.` : refusalText(r.reason));
+      toastStore.show(r.ok ? `'${label}' 세션을 닫았습니다. 다시 열면 같은 대화로 이어집니다.` : refusalText(r.reason));
       // Not if 보기 was used on another tab meanwhile (a new object then).
       if (viewing && this.viewing === viewing) this.leave(viewing);
     } catch (err) {
-      toastStore.show(`대기로 바꾸지 못했습니다: ${err instanceof Error ? err.message : String(err)}`);
+      toastStore.show(`세션을 닫지 못했습니다: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       this.setBusy(id, false);
       // Its offer may have gone while the reply was awaited (kept for it).
@@ -185,10 +185,10 @@ class StandbyOfferStore {
       groups: groupsView,
       canShow: (sid) => {
         const s = sessionsStore.sessions.find((r) => r.id === sid);
-        return !!s && (s.status === 'running' || isStandby(s));
+        return !!s && (s.status === 'running' || isClosed(s));
       },
     });
-    // A 대기 tab shown again takes keys on its rest screen.
+    // A closed tab shown again takes keys on its screen (ClosedScreen).
     if (went) standbyFocus.request();
   }
 

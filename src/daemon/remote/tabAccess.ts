@@ -67,7 +67,7 @@ function stateOf(deps: TabAccessDeps, r: SessionRow): RemoteTabState {
     const w = deps.workInfo(r.id);
     return w?.unfinished ? 'background' : w?.state ?? 'idle';
   }
-  if (r.status === 'orphaned') return r.standbyAt != null ? 'standby' : 'closed';
+  if (r.status === 'orphaned') return 'closed';
   return 'exited';
 }
 
@@ -80,7 +80,7 @@ export function workAtOf(w: Pick<WorkInfo, 'state' | 'since' | 'runMs'>): number
 }
 
 /** The tab's latest work time: from the tracker, or — once the tracker has
- *  forgotten the tab (standby, closed) — the last one remembered. */
+ *  forgotten the tab (closed) — the last one remembered. */
 function tabWorkAt(deps: TabAccessDeps, r: SessionRow): number | null {
   const w = deps.workInfo(r.id);
   if (w) return workAtOf(w);
@@ -108,7 +108,7 @@ export function keyBlock(deps: TabAccessDeps, id: string, key?: RemoteKey): stri
   if (!row) return '탭을 찾을 수 없습니다';
   if (!isAi(row)) return '지시는 Claude·Codex 탭만 됩니다';
   const cli = deps.cliState(id);
-  if (row.status !== 'running' || cli === 'gone') return '대기 중이거나 닫힌 탭은 원격에서 지시할 수 없습니다';
+  if (row.status !== 'running' || cli === 'gone') return '닫힌 탭은 원격에서 지시할 수 없습니다';
   if (cli === 'starting') return 'CLI 준비 중';
   const esc = key === 'esc';
   const hold = deps.holdOf(id);

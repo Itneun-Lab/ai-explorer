@@ -7,7 +7,7 @@ import { groupsStore } from './stores/groupsStore.svelte';
 import { launchTarget, slotPaneId, visibleIds } from './groups/groupModel';
 import { paneCellDimensions, paneDimensionsById } from './terminal/measure';
 import { TOOL_LABELS, isRetiredTool } from './constants';
-import { isStandby, type SessionRow } from './api/types';
+import { staysClosed, type SessionRow } from './api/types';
 import { pickStartupTabs } from './startupTabs';
 
 /**
@@ -116,8 +116,8 @@ export async function handleLaunchArgs(args: LaunchArgs): Promise<void> {
 
 /**
  * For each pane with no active tab yet, bring back the tab it showed when
- * the app closed (pickStartupTabs): a 대기 one at rest ("키를 누르면 이어서
- * 시작"), others restored as the active tab. No record, or that tab can't
+ * the app closed (pickStartupTabs): one closed on purpose stays
+ * closed (its last screen; a key reopens it), others restored as the active tab. No record, or that tab can't
  * be opened: the pane shows none. Restored one by one because spawning two
  * Claude CLIs in parallel can race on ~/.claude.json writes.
  */
@@ -160,8 +160,8 @@ export async function autoRestoreGroupScreen(): Promise<void> {
   const ids = visibleIds(groupsStore.screen, groupsStore.arrangement);
   for (const id of ids) {
     const s = sessionsStore.sessions.find((x) => x.id === id);
-    // A 대기 tab stays at rest (its slot offers "키를 누르면 이어서 시작").
-    if (!s || s.status !== 'orphaned' || isStandby(s)) continue;
+    // One closed on purpose stays closed (its slot offers 다시 열기).
+    if (!s || s.status !== 'orphaned' || staysClosed(s)) continue;
     try {
       const newId = await sessionsStore.acceptRestore(s.id, measureSlot(s.id), { yoloMode: settingsStore.yoloMode });
       if (loneTab) groupsStore.showSession(newId);

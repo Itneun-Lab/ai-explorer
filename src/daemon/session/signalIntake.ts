@@ -77,7 +77,7 @@ export class SignalIntake {
     }
   }
 
-  /** The conversation id a signal carries goes to the row (대기 reopens on
+  /** The conversation id a signal carries goes to the row (유휴 탭 자동 종료 reopens on
    *  it): claude `SessionStart.session_id` (a new one after /clear), codex
    *  `notify.thread-id`, agy `conversation_id` (empty until the first prompt:
    *  never clears an id). */

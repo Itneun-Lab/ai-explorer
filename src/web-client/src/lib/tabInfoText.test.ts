@@ -16,7 +16,7 @@ function info(over: Partial<TabInfo> = {}): TabInfo {
 describe('tabTooltip', () => {
   it('adds the CLI title and id below the tab’s usual tooltip', () => {
     expect(tabTooltip('내 탭', info())).toBe(`내 탭\nCLI 대화 제목: 로그인 고치기\nCLI 대화 id: ${U}`);
-    expect(tabTooltip('내 탭 (대기 중)', info())).toMatch(/^내 탭 \(대기 중\)\n/);
+    expect(tabTooltip('내 탭 (세션 닫힘)', info())).toMatch(/^내 탭 \(세션 닫힘\)\n/);
   });
 
   it('says 없음 for a title or id the tab does not have (yet)', () => {
@@ -87,7 +87,7 @@ describe('tabInfoRows', () => {
   });
 
   it('every state has words', () => {
-    for (const s of ['running', 'starting', 'cli-gone', 'standby', 'closed', 'exited'] as const) {
+    for (const s of ['running', 'starting', 'cli-gone', 'closed', 'exited'] as const) {
       expect(byKey(info({ state: s }))['state']!.value).toBe(TAB_INFO_STATE_LABELS[s]);
       expect(TAB_INFO_STATE_LABELS[s].length).toBeGreaterThan(0);
     }

@@ -45,6 +45,7 @@
   import { applyReplaced } from '../stores/replacedTab';
   import { joinNotices, noticeText } from '../scheduleFormat';
   import { pickRunningTabs } from '../startupTabs';
+  import { frontTab, windowTitle } from '../windowTitle';
   import {
     autoRestoreGroupScreen, autoRestoreOrphans, handleLaunchArgs, type LaunchArgs,
   } from '../launchArgs';
@@ -97,13 +98,13 @@
       cliNoticeBusy = false;
     }
   }
-  /** 유휴 탭 자동 종료 was on before it learned 대기 (3.5.47), or before tabs
-   *  on screen could go to 대기 too (3.5.56): say once what changed and ask
+  /** 유휴 탭 자동 종료 was on before it closed Claude·Codex tabs by their work
+   *  (3.5.47), or before it could close tabs on screen too (3.5.56): say once what changed and ask
    *  about tabs on screen. The answer is saved; until then they are left
    *  alone. Turning the setting on yourself counts. */
   let standbyNoticeBusy = $state(false);
   /** Height of the notice banners under the title bar (0 with none): the
-   *  대기 전환 제안 card sits below them, off their buttons. */
+   *  세션 닫기 제안 card sits below them, off their buttons. */
   let bannersHeight = $state(0);
   async function answerStandbyNotice(answer: 'visible' | 'hidden' | 'off'): Promise<void> {
     if (standbyNoticeBusy) return;
@@ -113,8 +114,8 @@
       await settingsStore.update(answer === 'off' ? { idleSuspendEnabled: false, ...seen }
         : { idleSuspendVisible: answer === 'visible', ...seen });
       if (answer === 'off') toastStore.show('유휴 탭 자동 종료를 껐습니다. 설정 › 터미널에서 다시 켤 수 있습니다');
-      if (answer === 'hidden') toastStore.show('보고 있는 탭은 대기로 바꾸지 않습니다. 설정 › 터미널에서 바꿀 수 있습니다');
-      if (answer === 'visible') toastStore.show('보고 있는 탭도 대기로 바꿉니다. 설정 › 터미널에서 바꿀 수 있습니다');
+      if (answer === 'hidden') toastStore.show('보고 있는 탭은 닫지 않습니다. 설정 › 터미널에서 바꿀 수 있습니다');
+      if (answer === 'visible') toastStore.show('보고 있는 탭도 세션을 닫습니다. 설정 › 터미널에서 바꿀 수 있습니다');
     } catch (err) {
       toastStore.show(`저장하지 못했습니다: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -133,6 +134,9 @@
   let showUsage = $state(false);
   let showSchedules = $state(false);
   $effect(() => { scheduleStore.panelOpen = showSchedules; });
+  // Electron gives the window the page's title.
+  const title = $derived(windowTitle(frontTab()));
+  $effect(() => { document.title = title; });
   function openSchedules(): void {
     showSchedules = true;
     showUsage = false;
@@ -193,7 +197,7 @@
     });
     // Same tick as the stream's first use, so the list sent on connect lands.
     stopWorkDone = initWorkDone((h) => wsStore.client().onGlobal(h), openSchedules);
-    // 대기 전환 제안: 대기 적용 waits while a 한글 syllable is being composed.
+    // 세션 닫기 제안: 세션 닫기 waits while a 한글 syllable is being composed.
     stopComposition = standbyOfferStore.watchComposition();
     void scheduleStore.load();
     // Fire-and-forget, before settingsStore.load() — needed by TerminalInstance
@@ -283,7 +287,7 @@
    *  "위에서 탭을 고르거나…". Give every pane a live active tab again. */
   function seedPaneActives(): void {
     for (const p of layoutStore.panes()) {
-      // Running tabs only: an orphaned active renders blank, whereas no active
+      // Running tabs only: a closed tab is not picked for the user; no active
       // shows the usual "pick a tab" prompt and the faded tab restores on click.
       const running = sessionsStore.sessions.filter((s) => s.paneId === p && s.status === 'running');
       const cur = layoutStore.getActive(p);
@@ -412,18 +416,18 @@
 
 {#if settingsStore.standbyNoticeDue}
   <div class="storage-banner config-banner" role="alert">
-    <strong>유휴 탭 자동 종료: 보고 있는 Claude·Codex 탭도 대기로 바꿀까요?</strong>
+    <strong>유휴 탭 자동 종료: 보고 있는 Claude·Codex 탭도 세션을 닫을까요?</strong>
     <span>
       Claude·Codex 탭은 그 탭의 대화를 알고 있으면, 작업을 마치고 {settingsStore.idleSuspendMinutes}분이 지난 뒤
-      <b>대기</b>가 됩니다. CLI를 끝내 메모리를 비우고, 탭은 마지막 화면을 흐리게 보이며, 키를 누르면 그 대화로 이어서
-      시작합니다. 작업 중이거나 승인·선택을 기다리는 탭, 작업이 띄운 프로세스가 남아 있는 탭, 마지막 입력 뒤
-      {settingsStore.idleSuspendMinutes}분이 지나지 않은 탭은 그대로 둡니다. 대기 탭은 앱을 다시 켜도 자동으로 열지
-      않습니다. 이제 화면에 보이는 탭도 대기로 바꿀 수 있습니다. 고르기 전까지는 보이는 탭은 그대로 둡니다.
+      <b>세션을 닫습니다</b>. CLI를 끝내 메모리를 비우고, 탭은 마지막 화면을 흐리게 보이며, 키를 누르면 그 대화로 이어서
+      다시 엽니다. 작업 중이거나 승인·선택을 기다리는 탭, 작업이 띄운 프로세스가 남아 있는 탭, 마지막 입력 뒤
+      {settingsStore.idleSuspendMinutes}분이 지나지 않은 탭은 그대로 둡니다. 닫힌 탭은 앱을 다시 켜도 자동으로 열지
+      않습니다. 이제 화면에 보이는 탭도 닫을 수 있습니다. 고르기 전까지는 보이는 탭은 그대로 둡니다.
       그 밖의 탭은 예전처럼 가려진 채 출력 없이 {settingsStore.idleSuspendMinutes}분이 지나면 종료합니다.
       설정 › 터미널에서 바꿀 수 있습니다.
     </span>
     <span class="banner-actions">
-      <button type="button" class="banner-ok" disabled={standbyNoticeBusy} onclick={() => answerStandbyNotice('visible')}>보이는 탭도 대기</button>
+      <button type="button" class="banner-ok" disabled={standbyNoticeBusy} onclick={() => answerStandbyNotice('visible')}>보이는 탭도 닫기</button>
       <button type="button" class="banner-ok" disabled={standbyNoticeBusy} onclick={() => answerStandbyNotice('hidden')}>보이는 탭은 제외</button>
       <button type="button" class="banner-ok" disabled={standbyNoticeBusy} onclick={() => answerStandbyNotice('off')}>자동 종료 끄기</button>
     </span>

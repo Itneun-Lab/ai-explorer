@@ -8,8 +8,9 @@ import { activityStore } from './stores/activityStore.svelte';
 import { closedTabsStore } from './stores/closedTabsStore.svelte';
 import { ToolUpdatingError } from './api/httpClient';
 import {
+  closedSessions,
   closeTab, closeTabMessage, copyTabPath, discardTab, HANDOFF_HINT, leaveStoppedActive, openTabFolder, removeTab, renameTab,
-  restartFailedText, restartTabMessage, restartTabWithNotice, standbyTabs, suspendTab, suspendTabMessage, togglePin,
+  restartFailedText, restartTabMessage, restartTabWithNotice, suspendTab, suspendTabMessage, togglePin,
   wantsHandoffHint,
 } from './tabActions';
 
@@ -58,19 +59,19 @@ describe('leaveStoppedActive (after a failed restart)', () => {
   });
 });
 
-describe('standbyTabs (실행 중인 세션 › 대기 중)', () => {
-  it('lists only the tabs the app put to rest, the most recent first', () => {
+describe('closedSessions (실행 중인 세션 › 세션 닫힘)', () => {
+  it('lists every closed tab, the most recently closed first', () => {
     const rows = [
       sess('run', 'running'),
       sess('old', 'orphaned', 1_000),
       sess('closed', 'orphaned'),
       sess('new', 'orphaned', 5_000),
     ];
-    expect(standbyTabs(rows).map((s) => s.id)).toEqual(['new', 'old']);
+    expect(closedSessions(rows).map((s) => s.id)).toEqual(['new', 'old', 'closed']);
   });
 });
 
-describe('discardTab (removing a 대기 tab)', () => {
+describe('discardTab (removing a closed tab)', () => {
   beforeEach(() => {
     vi.spyOn(sessionsStore, 'discardRestore').mockImplementation(async (id: string) => {
       sessionsStore.sessions = sessionsStore.sessions.filter((s) => s.id !== id);
@@ -86,7 +87,7 @@ describe('discardTab (removing a 대기 tab)', () => {
     expect(layoutStore.getActive(PANE)).toBe('A');
   });
 
-  it('may show another 대기 tab, which the pane can draw', async () => {
+  it('may show another tab closed on purpose', async () => {
     sessionsStore.sessions = [sess('T', 'orphaned', 2), sess('S', 'orphaned', 1)];
     layoutStore.setActive(PANE, 'T');
     layoutStore.setActive(PANE, 'S');
@@ -161,7 +162,7 @@ describe('closeTab / suspendTab (the tab on display goes away)', () => {
     closedTabsStore.buf = [];
   });
 
-  it('a tab that went to 대기 while the close dialog was open is removed, not killed', async () => {
+  it('a tab that was closed (유휴 탭 자동 종료) while the close dialog was open is removed, not killed', async () => {
     const discard = vi.spyOn(sessionsStore, 'discardRestore').mockImplementation(async (id: string) => {
       sessionsStore.sessions = sessionsStore.sessions.filter((s) => s.id !== id);
     });
@@ -191,7 +192,7 @@ describe('closeTab / suspendTab (the tab on display goes away)', () => {
     expect(layoutStore.getActive(PANE)).toBeNull();
   });
 
-  it('shows a 대기 tab at rest, even one used before a closed tab', async () => {
+  it('shows a tab closed on purpose, even one used before a tab the next start would reopen', async () => {
     sessionsStore.sessions = [sess('S', 'orphaned', 1), sess('C', 'orphaned'), sess('X', 'running')];
     layoutStore.setActive(PANE, 'S');
     layoutStore.setActive(PANE, 'C');
@@ -397,6 +398,6 @@ describe('changeModelFailedText', () => {
     const { HttpError } = await import('./api/httpClient');
     const replaced = new HttpError(409, '/api/sessions/x/model', 'Conflict', JSON.stringify({ error: 'tab-replaced' }));
     expect(changeModelFailedText(replaced)).toContain('이미 다른 값으로 다시 시작');
-    expect(changeModelFailedText(new Error('boom'))).toBe('모델 바꾸기 실패: boom');
+    expect(changeModelFailedText(new Error('boom'))).toBe('이 CLI 기본모델 변경 실패: boom');
   });
 });

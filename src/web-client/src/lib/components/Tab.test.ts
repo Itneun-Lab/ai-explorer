@@ -82,7 +82,7 @@ describe('Tab tooltip', () => {
     expect(tab().getAttribute('title')).toBe(`로그인 작업\nCLI 대화 제목: 새 제목\nCLI 대화 id: ${V}`);
   });
 
-  it('keeps the existing wording for a pinned, closed or 대기 tab, with the info below', async () => {
+  it('keeps the existing wording for a pinned or closed tab, with the info below', async () => {
     vi.spyOn(HttpClient.prototype, 'getTabInfo').mockImplementation(async (id) => info(id));
     show({ infoSid: 'tab-hover-4', infoCliId: U, pinned: true });
     tab().dispatchEvent(new MouseEvent('mouseenter'));
@@ -90,7 +90,7 @@ describe('Tab tooltip', () => {
     expect(tab().getAttribute('title')!.split('\n')[0]).toBe('로그인 작업 (고정됨)');
     unmount(mounted!); mounted = null; document.body.innerHTML = '';
     show({ infoSid: 'tab-hover-4', infoCliId: U, orphaned: true });
-    expect(tab().getAttribute('title')!.split('\n')[0]).toBe('로그인 작업 (클릭하여 복원)');
+    expect(tab().getAttribute('title')!.split('\n')[0]).toBe('로그인 작업 (세션 닫힘 · 클릭하면 다시 엶)');
   });
 
   it('a terminal tab is never asked about, and with no session id nothing is either', async () => {

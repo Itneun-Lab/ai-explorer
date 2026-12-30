@@ -103,12 +103,20 @@ export class GroupsStore {
     const screen = this.screen;
     if (!screen) return null;
     if (screen.kind === 'tab') {
-      // A lone tab in 대기 (or closed) has no terminal: its ClosedScreen takes keys.
+      // A lone closed tab has no terminal: its ClosedScreen takes keys.
       return this.arrangement.ungrouped.find((x) => x.id === screen.id)?.status === 'running' ? screen.id : null;
     }
     const row = this.arrangement.slots.get(screen.id) ?? [];
     const s = row[this.focusedSlot ?? 0] ?? null;
     return s?.status === 'running' ? s.id : null;
+  }
+
+  /** The tab in front of the user, running or closed (see windowTitle.ts). */
+  frontTab(): SessionRow | null {
+    const screen = this.screen;
+    if (!screen) return null;
+    if (screen.kind === 'tab') return this.arrangement.ungrouped.find((x) => x.id === screen.id) ?? null;
+    return this.arrangement.slots.get(screen.id)?.[this.maximizedSlot ?? this.focusedSlot ?? 0] ?? null;
   }
 
   toggleMaximize(slot: number): void {

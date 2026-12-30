@@ -23,7 +23,7 @@ export type TabMenuTab = Pick<SessionRow, 'status' | 'tabNote' | 'pinnedAt' | 't
 export const RESTART_TAB_LABEL = '탭 다시 시작';
 
 /** The tab menu's item that opens the 모델 고르기 창. */
-export const MODEL_CHANGE_LABEL = '모델 바꾸기…';
+export const MODEL_CHANGE_LABEL = '이 CLI 기본모델 변경…';
 
 export const errText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -37,7 +37,7 @@ export interface TabMenuVariantSpec {
   /** A failure of an action run straight from the menu (폴더 열기·경로 복사·
    *  세션 닫기 without a question) is reported as 작업 실패, not by name. */
   genericFailure: boolean;
-  /** Removing a closed or 대기 tab also moves its pane's active tab away. */
+  /** Removing a closed tab also moves its pane's active tab away. */
   discardMovesActive: boolean;
   /** 탭 다시 시작, once confirmed: look again that the tab still runs. */
   restartRechecksRunning: boolean;

@@ -18,7 +18,7 @@
  * composer — but while the CLI works there is none: a Tab then fills an empty
  * composer with nothing (one held the evening schedule all night, 2026-12-11).
  *
- * A draft that sits untouched for 대기 전환's minutes no longer holds a
+ * A draft that sits untouched for 유휴 탭 자동 종료's minutes no longer holds a
  * schedule: it restarts the CLI on the same conversation, which empties the
  * composer (runStep.staleDraft, 2026-12-12) — still never pasting on top.
  */

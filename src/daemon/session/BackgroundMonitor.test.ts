@@ -326,7 +326,7 @@ describe('tabs that end', () => {
     mon.start();
     scan();
     expect(mon.snapshot()).toHaveLength(1);
-    rows = []; // ended, 대기, or replaced by a reopen
+    rows = []; // ended, closed, or replaced by a reopen
     sm.mutate();
     expect(mon.snapshot()).toEqual([]);
     expect(changes.at(-1)).toEqual(['c', null]);

@@ -1,0 +1,7 @@
+{
+  "ai-explorer-handoff": {
+    "SessionStart": [
+      { "type": "command", "command": "type hooks\\handoff-start.json" }
+    ]
+  }
+}

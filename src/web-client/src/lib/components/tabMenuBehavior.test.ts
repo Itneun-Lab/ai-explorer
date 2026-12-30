@@ -55,8 +55,8 @@ function fixture(grouped: boolean): SessionRow[] {
   return [
     row('alpha', g(0)), // Claude, running
     row('beta', { tool: 'shell', ...g(1) }), // not Claude/Codex: no 인계 메모 question
-    row('gamma', { status: 'orphaned', ...g(2) }), // closed by the user
-    row('delta', { tool: 'codex', status: 'orphaned', standbyAt: 9, ...g(3) }), // 대기
+    row('gamma', { status: 'orphaned', ...g(2) }), // cut off by an app quit
+    row('delta', { tool: 'codex', status: 'orphaned', standbyAt: 9, ...g(3) }), // closed on purpose
     row('zeta'), // another running tab (never in the group)
     row('plain', { tabLabel: null }), // no name of its own
   ];
@@ -357,7 +357,7 @@ describe.each([paneScreen, groupScreen])('$name 탭 메뉴 — 두 화면이 같
     expect(activityStore.has('alpha')).toBe(false);
   });
 
-  it('탭 닫기: 묻는 사이 대기로 넘어간 탭은 끝낼 프로세스가 없어 지우기만 한다', async () => {
+  it('탭 닫기: 묻는 사이 유휴로 닫힌 탭은 끝낼 프로세스가 없어 지우기만 한다', async () => {
     screen.openMenu('alpha');
     choose('탭 닫기');
     const live = sessionsStore.sessions.find((s) => s.id === 'alpha')!;
@@ -368,7 +368,7 @@ describe.each([paneScreen, groupScreen])('$name 탭 메뉴 — 두 화면이 같
     expect(writes()).toEqual(['POST /api/sessions/discard-restore {"id":"alpha"}']);
   });
 
-  it('탭 닫기(닫힌 탭·대기 탭): 묻지 않고 지운다', async () => {
+  it('탭 닫기(닫힌 탭): 묻지 않고 지운다', async () => {
     for (const sid of ['gamma', 'delta']) {
       screen.openMenu(sid);
       choose('탭 닫기');
@@ -391,7 +391,7 @@ describe.each([paneScreen, groupScreen])('$name 탭 메뉴 — 두 화면이 같
     expect(sessionsStore.sessions.some((s) => s.id === 'gamma')).toBe(true);
   });
 
-  describe('모델 바꾸기…', () => {
+  describe('이 CLI 기본모델 변경…', () => {
     const picker = (): HTMLElement | null => document.querySelector('[role="dialog"][aria-label^="모델 선택"]');
     const row = (name: string): HTMLButtonElement | undefined =>
       [...document.querySelectorAll<HTMLButtonElement>('.overlay .row')].find((r) => r.querySelector('.name')?.textContent === name);
@@ -405,10 +405,10 @@ describe.each([paneScreen, groupScreen])('$name 탭 메뉴 — 두 화면이 같
     /** What was sent, but for reading the model list. */
     const sent = (): string[] => writes().filter((w) => !w.startsWith('GET /api/models/'));
     const modelWrites = (): string[] => sent().filter((w) => w.includes('/model'));
-    /** Open 모델 바꾸기… on `sid` and wait for the model list. */
+    /** Open 이 CLI 기본모델 변경… on `sid` and wait for the model list. */
     async function openPicker(sid: string): Promise<void> {
       screen.openMenu(sid);
-      choose('모델 바꾸기…');
+      choose('이 CLI 기본모델 변경…');
       await settle();
       expect(picker()).not.toBeNull();
     }
@@ -422,7 +422,7 @@ describe.each([paneScreen, groupScreen])('$name 탭 메뉴 — 두 화면이 같
       click(chip('high'), 'high');
       press('적용');
       expect(picker()).toBeNull();
-      expect(dialog()!.querySelector('h3')!.textContent).toBe('모델 바꾸기');
+      expect(dialog()!.querySelector('h3')!.textContent).toBe('이 CLI 기본모델 변경');
       expect(dialog()!.querySelector('p')!.textContent).toContain("'alpha' 탭을 opus·high(으)로 바꿔 다시 시작할까요?");
       press('취소');
       await settle();
@@ -468,10 +468,10 @@ describe.each([paneScreen, groupScreen])('$name 탭 메뉴 — 두 화면이 같
       expect(modelWrites()).toEqual(['POST /api/sessions/alpha/model {"model":null,"effort":null,"cols":100,"rows":28}']);
     });
 
-    it('닫힌 탭·대기 탭: 묻지 않고 값만 저장하고, 탭은 그대로(다시 시작하지 않는다)', async () => {
+    it('닫힌 탭: 묻지 않고 값만 저장하고, 탭은 그대로(다시 시작하지 않는다)', async () => {
       for (const [sid, model, effort] of [['gamma', 'sonnet', null], ['delta', 'gpt-5.5', 'xhigh']] as const) {
         screen.openMenu(sid);
-        choose('모델 바꾸기…');
+        choose('이 CLI 기본모델 변경…');
         await settle();
         expect(picker()!.textContent).toContain('값만 저장하고 다음에 열 때 적용합니다');
         expect(picker()!.textContent).not.toContain('다시 시작합니다');
@@ -492,7 +492,7 @@ describe.each([paneScreen, groupScreen])('$name 탭 메뉴 — 두 화면이 같
 
     it('셸 탭에는 항목이 없다', () => {
       screen.openMenu('beta');
-      expect(menuLabels()).not.toContain('모델 바꾸기…');
+      expect(menuLabels()).not.toContain('이 CLI 기본모델 변경…');
     });
 
     it('중지된 뒤 실패하면 알리고 목록을 새로 읽는다', async () => {
@@ -504,7 +504,7 @@ describe.each([paneScreen, groupScreen])('$name 탭 메뉴 — 두 화면이 같
       press('적용');
       press('다시 시작');
       await settle();
-      expect(toastStore.message).toBe('모델 바꾸기 실패: boom');
+      expect(toastStore.message).toBe('이 CLI 기본모델 변경 실패: boom');
       expect(refreshes()).toBe(1);
       expect(sessionsStore.sessions.find((s) => s.id === 'alpha')!.status).toBe('orphaned');
     });
@@ -516,7 +516,7 @@ describe.each([paneScreen, groupScreen])('$name 탭 메뉴 — 두 화면이 같
       press('적용');
       press('다시 시작');
       await settle();
-      expect(toastStore.message).toBe('모델 바꾸기 실패: Claude 업데이트가 진행 중이라 지금은 열 수 없습니다. 업데이트가 끝나면 다시 시도하세요.');
+      expect(toastStore.message).toBe('이 CLI 기본모델 변경 실패: Claude 업데이트가 진행 중이라 지금은 열 수 없습니다. 업데이트가 끝나면 다시 시도하세요.');
       expect(sessionsStore.sessions.map((s) => s.id)).toContain('alpha');
     });
 
@@ -537,7 +537,7 @@ describe('가로탭 탭 메뉴 — 항목은 탭 상태에 따라', () => {
 
   it('실행 중: 폴더·경로·이름·메모·정보·모델·고정, 세션 닫기, 탭 닫기 순', () => {
     paneScreen.openMenu('alpha');
-    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '고정', '세션 닫기', '탭 닫기']);
+    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '이 CLI 기본모델 변경…', '고정', '세션 닫기', '탭 닫기']);
     expect(menuItem('탭 닫기')!.classList.contains('danger')).toBe(true);
     expect(menuItem('세션 닫기')!.classList.contains('danger')).toBe(false);
   });
@@ -547,14 +547,14 @@ describe('가로탭 탭 메뉴 — 항목은 탭 상태에 따라', () => {
     a.tabNote = '메모';
     a.pinnedAt = 3;
     paneScreen.openMenu('alpha');
-    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 보기·고치기…', '정보 보기…', '모델 바꾸기…', '고정 해제', '세션 닫기', '탭 닫기']);
+    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 보기·고치기…', '정보 보기…', '이 CLI 기본모델 변경…', '고정 해제', '세션 닫기', '탭 닫기']);
   });
 
-  it('닫힌 탭·대기 탭: 세션 닫기가 없다', () => {
+  it('닫힌 탭: 세션 닫기가 없다', () => {
     for (const sid of ['gamma', 'delta']) {
       groupUi.close();
       paneScreen.openMenu(sid);
-      expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '고정', '탭 닫기']);
+      expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '이 CLI 기본모델 변경…', '고정', '탭 닫기']);
       document.body.click();
       flushSync();
     }
@@ -732,7 +732,7 @@ describe('가로탭 탭 메뉴 — 가로탭만의 동작', () => {
       expect(writes()).toEqual(['POST /api/sessions/alpha/restart {"cols":100,"rows":28,"yoloMode":false}']);
     });
 
-    it('묻는 사이 대기로 넘어간 탭도 그대로 다시 시작을 요청한다(실행 중인지 다시 보지 않는다)', async () => {
+    it('묻는 사이 유휴로 닫힌 탭도 그대로 다시 시작을 요청한다(실행 중인지 다시 보지 않는다)', async () => {
       layoutStore.setActive(PANE, 'alpha');
       flushSync();
       host.request.mockClear();
@@ -764,7 +764,7 @@ describe('가로탭 탭 메뉴 — 목록으로 접힌 탭 줄(설정 › 탭 �
   it('머리글(보이는 탭)을 우클릭하면 그 탭의 같은 메뉴가 열린다', () => {
     header().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
     flushSync();
-    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '고정', '세션 닫기', '탭 닫기']);
+    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '이 CLI 기본모델 변경…', '고정', '세션 닫기', '탭 닫기']);
     choose('이름 변경');
     expect(document.querySelector<HTMLInputElement>('.overlay input')!.value).toBe('alpha');
   });
@@ -773,7 +773,7 @@ describe('가로탭 탭 메뉴 — 목록으로 접힌 탭 줄(설정 › 탭 �
     openList();
     rowOf('gamma').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
     flushSync();
-    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '고정', '탭 닫기']);
+    expect(menuLabels()).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '이 CLI 기본모델 변경…', '고정', '탭 닫기']);
     document.body.click();
     flushSync();
 
@@ -795,7 +795,7 @@ describe('세로탭 탭 메뉴 — 항목은 탭 상태에 따라', () => {
   it('그룹 안의 실행 중 탭: 이름·메모·정보·모델·폴더·경로, 이동·빼기, 다시 시작·세션 닫기·탭 닫기 순', () => {
     groupScreen.openMenu('alpha');
     expect(menuLabels()).toEqual([
-      '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기',
+      '이름 변경', '메모 쓰기…', '정보 보기…', '이 CLI 기본모델 변경…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기',
       '탭 다시 시작', '세션 닫기', '탭 닫기',
     ]);
     expect(menuItem('탭 닫기')!.classList.contains('danger')).toBe(true);
@@ -804,21 +804,21 @@ describe('세로탭 탭 메뉴 — 항목은 탭 상태에 따라', () => {
   it('그룹 밖의 탭은 그룹에서 빼기가 없다', () => {
     groupScreen.openMenu('zeta');
     expect(menuLabels()).toEqual([
-      '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '탭 다시 시작', '세션 닫기', '탭 닫기',
+      '이름 변경', '메모 쓰기…', '정보 보기…', '이 CLI 기본모델 변경…', '폴더 열기', '경로 복사', '그룹으로 이동…', '탭 다시 시작', '세션 닫기', '탭 닫기',
     ]);
   });
 
-  it('닫힌 탭·대기 탭: 다시 시작·세션 닫기가 없고, 메모가 있으면 메모 보기·고치기…', () => {
+  it('닫힌 탭: 다시 시작·세션 닫기가 없고, 메모가 있으면 메모 보기·고치기…', () => {
     sessionsStore.sessions.find((s) => s.id === 'gamma')!.tabNote = '메모';
     groupScreen.openMenu('gamma');
     expect(menuLabels()).toEqual([
-      '이름 변경', '메모 보기·고치기…', '정보 보기…', '모델 바꾸기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기', '탭 닫기',
+      '이름 변경', '메모 보기·고치기…', '정보 보기…', '이 CLI 기본모델 변경…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기', '탭 닫기',
     ]);
     groupUi.close();
     flushSync();
     groupScreen.openMenu('delta');
     expect(menuLabels()).toEqual([
-      '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기', '탭 닫기',
+      '이름 변경', '메모 쓰기…', '정보 보기…', '이 CLI 기본모델 변경…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기', '탭 닫기',
     ]);
   });
 

@@ -42,7 +42,7 @@ export function workNotice(title: string, info: WorkInfo): WorkNotice {
   return { title, body };
 }
 
-function folderName(path: string): string {
+export function folderName(path: string): string {
   const parts = path.replace(/[\\/]+$/, '').split(/[\\/]/);
   return parts[parts.length - 1] || path;
 }

@@ -138,9 +138,17 @@ export function buildSkillFiles(entry: CatalogEntry, bundleDir: string, vars: Te
   return files;
 }
 
-/** The group folder's files for a CLI: the manifest plus skills/<name>/…. */
+/** The group folder's files for a CLI: the manifest, the group's own files
+ *  for it (hooks, copied as they are) and skills/<name>/…. */
 export function buildGroupFiles(bundle: SkillBundle, bundleDir: string, tool: SkillTool, groupDir: string): Map<string, Buffer> {
   const files = new Map<string, Buffer>([[MANIFEST[tool], manifestFor(tool, bundle.group)]]);
+  for (const f of bundle.groupFiles) {
+    if (f.cli !== tool) continue;
+    if (files.has(f.to) || f.to.startsWith('skills/')) throw new SkillBundleError(`group: ${f.to}에는 묶음 파일을 둘 수 없습니다`);
+    try { files.set(f.to, readFileSync(absOf(bundleDir, f.from))); } catch {
+      throw new SkillBundleError(`group: ${f.from}을(를) 읽지 못했습니다`);
+    }
+  }
   for (const entry of bundle.skills) {
     const skillDir = join(groupDir, 'skills', entry.name);
     for (const [rel, data] of buildSkillFiles(entry, bundleDir, { skillDir, cli: tool, group: bundle.group.name })) {

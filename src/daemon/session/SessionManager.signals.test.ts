@@ -269,7 +269,7 @@ describe('SessionManager — agy tabs', () => {
     } finally { t.close(); }
   });
 
-  it('conversationOf knows agy rows with an id (대기 needs one)', () => {
+  it('conversationOf knows agy rows with an id (the rest rule needs one)', () => {
     const t = setup();
     try {
       expect(t.sm.conversationOf({ tool: 'agy' as never, command: null, cliSessionId: U })).toBe(U);

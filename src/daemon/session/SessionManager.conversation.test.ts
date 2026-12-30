@@ -55,7 +55,7 @@ function setup(opts: {
   return { sm, store, lines, cwd, orphan, close: () => store.close() };
 }
 
-describe('SessionManager — conversation ids (대기 전환)', () => {
+describe('SessionManager — conversation ids', () => {
   it('a new claude tab gets a new id by --session-id and keeps it on its row', () => {
     const t = setup();
     try {
@@ -190,19 +190,19 @@ describe('SessionManager — conversation ids (대기 전환)', () => {
     } finally { t.close(); }
   });
 
-  it('a 대기 tab reopens on its conversation as a plain running tab (standby_at not carried over)', () => {
+  it('a closed tab reopens on its conversation as a plain running tab (standby_at not carried over)', () => {
     const t = setup({ record: 'present' });
     try {
       const a = t.sm.create({ tool: 'claude', cwd: t.cwd, cols: 80, rows: 24 });
-      t.sm.standby(a);
+      t.sm.suspend(a);
       expect(t.store.getSession(a)).toMatchObject({ status: 'orphaned', standbyAt: 1000, cliSessionId: V });
       const b = t.sm.acceptRestore(a, { cols: 80, rows: 24 })!;
       expect(t.lines[1]).toBe(`claude --resume ${V} || claude --session-id ${V}`);
       expect(t.store.getSession(b)).toMatchObject({ status: 'running', standbyAt: null, cliSessionId: V });
       expect(t.store.getSession(a)?.status).toBe('exited');
-      // A plain suspend (old rule) is not 대기.
-      t.sm.suspend(b);
-      expect(t.store.getSession(b)).toMatchObject({ status: 'orphaned', standbyAt: null });
+      // Closed by 유휴 탭 자동 종료: the same as by the user.
+      t.sm.suspend(b, 'idle');
+      expect(t.store.getSession(b)).toMatchObject({ status: 'orphaned', standbyAt: 1000 });
     } finally { t.close(); }
   });
 
@@ -307,7 +307,7 @@ describe('SessionManager — a tab schedule reopens on the tab’s own conversat
   });
 });
 
-describe('SessionManager — the processes a tab had when it first worked (대기 전환)', () => {
+describe('SessionManager — the processes a tab had when it first worked (유휴 탭 자동 종료)', () => {
   const settle = () => new Promise<void>((r) => setTimeout(r, 20)); // past PtyManager's 8 ms batch
   const NAMES = new Map([
     [10, 'cmd.exe'], [11, 'claude.exe'], [12, 'node.exe'], [13, 'conhost.exe'],

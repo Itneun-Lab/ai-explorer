@@ -52,7 +52,7 @@ function stateOf(sm: SessionManager, row: SessionRow): SessionInfoState {
     if (cli === 'gone') return 'cli-gone';
     return 'running';
   }
-  if (row.status === 'orphaned') return row.standbyAt != null ? 'standby' : 'closed';
+  if (row.status === 'orphaned') return 'closed';
   return 'exited';
 }
 
@@ -299,7 +299,7 @@ export function registerSessionRoutes(f: FastifyInstance, deps: SessionRoutesDep
     },
   );
 
-  // 모델 바꾸기: a running tab restarts on its own conversation with the new
+  // 이 CLI 기본모델 변경: a running tab restarts on its own conversation with the new
   // model and effort (the old row keeps its own until the new tab is up); a
   // tab that isn't running only has its row changed, the next open applies it.
   // null = the CLI's default. Body carries the pane size like restart's.
@@ -359,16 +359,17 @@ export function registerSessionRoutes(f: FastifyInstance, deps: SessionRoutesDep
     },
   );
 
-  // "탭 닫기" — suspend the live PTY but keep the row restorable (orphaned),
-  // mirroring the idle-suspend monitor's action. Distinct from DELETE (kill →
-  // exited): the tab stays as a faded "click to restore" placeholder.
-  f.post<{ Params: { id: string } }>(
+  // "세션 닫기" — suspend the live PTY but keep the row restorable (orphaned),
+  // as 유휴 탭 자동 종료 does. Distinct from DELETE (kill → exited): the tab
+  // stays as a faded "click to restore" placeholder. `reopening`: the caller
+  // opens it again itself (CLI update), so if it can't, the next app start does.
+  f.post<{ Params: { id: string }; Body: { reopening?: boolean } | null }>(
     '/api/sessions/:id/suspend',
     async (req, reply) => {
       const row = sm.get(req.params.id);
       if (!row) return reply.code(404).send({ error: 'not found' });
       if (row.status !== 'running') return reply.code(409).send({ error: 'session not running' });
-      sm.suspend(req.params.id);
+      sm.suspend(req.params.id, req.body?.reopening === true ? 'restart' : 'close');
       return { ok: true };
     },
   );

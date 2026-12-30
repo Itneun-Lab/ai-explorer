@@ -17,7 +17,7 @@ export interface ComposerInputHost {
 /**
  * What the user's input to a claude/codex tab says (inputDraft.ts): when they
  * last pressed a key, how many keys so far, when they last typed, and whether
- * unsent text is probably in the CLI's composer. Tab schedules and 대기 read it
+ * unsent text is probably in the CLI's composer. Tab schedules and 유휴 탭 자동 종료 read it
  * to stay out of the user's way.
  */
 export class ComposerInput {
@@ -49,7 +49,7 @@ export class ComposerInput {
 
   /** When the user last typed into this claude/codex tab (not mouse or
    *  focus reports), or a schedule pressed Enter, or null. A prompt being
-   *  written, or one just sent, holds off 대기. */
+   *  written, or one just sent, holds off 유휴 탭 자동 종료. */
   lastTypedAt(id: string): number | null {
     return this.host.held(id)?.typedAt ?? null;
   }
@@ -60,7 +60,7 @@ export class ComposerInput {
   }
 
   /** Each of the user's keys in a claude/codex tab, as lastKeyedAt counts
-   *  them (확인 후 withdraws the tab's 대기 offer at once). */
+   *  them (확인 후 withdraws the offer to close the tab at once). */
   onUserKey(cb: (id: string) => void): () => void {
     this.keyListeners.add(cb);
     return () => { this.keyListeners.delete(cb); };
@@ -76,7 +76,7 @@ export class ComposerInput {
     else if (n !== prev) tab.draftAt = this.host.now();
   }
 
-  /** A schedule pressed Enter: for 대기 only (not the user's last key). */
+  /** A schedule pressed Enter: for 유휴 탭 자동 종료 only (not the user's last key). */
   markTyped(id: string): void {
     const tab = this.host.held(id);
     if (tab) tab.typedAt = this.host.now();

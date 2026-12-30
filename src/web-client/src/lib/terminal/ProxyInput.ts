@@ -58,11 +58,31 @@ export class CommitDeduper {
   }
 }
 
+/** How long a letter ended by the 한자 key waits for the IME to take it back
+ *  (seen: 3 ms, 126 ms the first time). The next key ends the wait. */
+const HANJA_HOLD_MS = 500;
+
+/** The 한자 key: Right Ctrl on the 101-key "type 1" layout (the usual Windows
+ *  setting), Right Alt on type 2, Ctrl+Space on type 3, its own key on
+ *  103/106-key boards. */
+function isHanjaKey(e: KeyboardEvent): boolean {
+  return e.code === 'ControlRight' || e.code === 'AltRight' || e.code === 'Lang2'
+    || (e.code === 'Space' && e.ctrlKey);
+}
+
 export class ProxyInput {
   private container: HTMLDivElement | null = null;
   private input: HTMLTextAreaElement | null = null;
   private isComposing = false;
   private readonly dedupe = new CommitDeduper();
+  /** The last key pressed was 한자. */
+  private hanjaKey = false;
+  /** A letter ended by the 한자 key, not sent yet. The Windows IME commits it,
+   *  then deletes it from the input and composes it again to open its list
+   *  (ㅁ → ※ ☆ …, 한 → 韓). Emptying the input at the commit left nothing to
+   *  take back, so no list opened and the number picked was typed instead. */
+  private held: string | null = null;
+  private heldTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly sendToPty: SendToPty,
@@ -104,6 +124,7 @@ export class ProxyInput {
     // a stuck-composing input. (Secondary net; the keydown check above is the
     // primary self-heal.)
     this.input.addEventListener('blur', () => {
+      this.sendHeld();
       if (this.isComposing) {
         this.isComposing = false;
         flog('comp-blur-reset');
@@ -112,21 +133,20 @@ export class ProxyInput {
 
     this.input.addEventListener('compositionstart', () => {
       this.isComposing = true;
+      this.dropHeld(); // the IME took it back: what it ends with is sent
       flog('comp-start');
     });
 
     this.input.addEventListener('compositionend', (e: CompositionEvent) => {
       this.isComposing = false;
       flog('comp-end', { len: e.data?.length ?? 0 });
-      if (e.data) {
-        if (this.dedupe.isEcho(e.data, performance.now())) {
-          flog('comp-echo-dropped', { via: 'compositionend' });
-        } else {
-          this.scrollToBottom?.();
-          this.sendToPty(e.data);
-          this.dedupe.committed(e.data, performance.now());
-        }
+      if (e.data && this.hanjaKey) {
+        this.hanjaKey = false; // only this letter; a pick by mouse has no keydown
+        this.held = e.data;
+        this.heldTimer = setTimeout(() => this.sendHeld(), HANJA_HOLD_MS);
+        return; // the input keeps the letter
       }
+      if (e.data) this.commit(e.data);
       // Some browsers also fire an `input` event right after this for the
       // composed value. Clearing here makes that input event a no-op.
       this.input!.value = '';
@@ -140,6 +160,10 @@ export class ProxyInput {
       // send '\n' would double-submit.
       if (this.isComposing) return;
       if (ev.inputType === 'insertLineBreak') return;
+      if (this.held !== null) {
+        if (ev.inputType.startsWith('delete')) return; // the IME taking it back
+        this.dropHeld(); // still in the value sent below
+      }
       const val = this.input!.value;
       if (val && this.dedupe.isEcho(val, performance.now())) {
         flog('comp-echo-dropped', { via: 'input' });
@@ -151,6 +175,8 @@ export class ProxyInput {
     });
 
     this.input.addEventListener('keydown', (e: KeyboardEvent) => {
+      this.sendHeld();
+      this.hanjaKey = isHanjaKey(e);
       this.dedupe.keydown();
       // Stuck-composition self-heal. If `compositionend` is ever lost (focus
       // stolen mid-조합, a dropped event under load), our `isComposing` flag
@@ -282,6 +308,32 @@ export class ProxyInput {
     });
   }
 
+  /** Send a finished composition, unless it is the IME's second copy. */
+  private commit(text: string): void {
+    if (this.dedupe.isEcho(text, performance.now())) {
+      flog('comp-echo-dropped', { via: 'compositionend' });
+      return;
+    }
+    this.scrollToBottom?.();
+    this.sendToPty(text);
+    this.dedupe.committed(text, performance.now());
+  }
+
+  /** The IME did not take the held letter back: send it after all. */
+  private sendHeld(): void {
+    const text = this.held;
+    if (text === null) return;
+    this.dropHeld();
+    this.commit(text);
+    if (this.input) this.input.value = '';
+  }
+
+  private dropHeld(): void {
+    if (this.heldTimer) clearTimeout(this.heldTimer);
+    this.heldTimer = null;
+    this.held = null;
+  }
+
   focus(): void {
     this.input?.focus({ preventScroll: true });
   }
@@ -291,6 +343,7 @@ export class ProxyInput {
   }
 
   detach(): void {
+    this.dropHeld();
     this.container?.remove();
     this.container = null;
     this.input = null;

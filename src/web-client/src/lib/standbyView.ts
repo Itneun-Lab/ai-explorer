@@ -2,8 +2,8 @@ import type { StandbyRefusal } from './api/types';
 import { screenKey, type Screen } from './groups/groupModel';
 
 /**
- * 대기 전환 제안 card (대기 전환 방식 확인 후): 보기 shows an offered tab,
- * and 대기 적용 / 돌아가기 / × bring back what was on screen before. These
+ * 세션 닫기 제안 card (세션 닫는 방식 확인 후): 보기 shows an offered tab,
+ * and 세션 닫기 / 돌아가기 / × bring back what was on screen before. These
  * are the pure parts; standbyOfferStore wires them to the real stores.
  */
 
@@ -70,7 +70,7 @@ export function afterShow<P extends string>(back: BackTo<P>, panes: PanesView<P>
 
 /**
  * Go back. 영역별 탭: the offered tab's pane shows its earlier tab again
- * (when that one can still be drawn — running or 대기), and the earlier pane
+ * (when that one can still be drawn — running or closed), and the earlier pane
  * gets the keyboard and the 최대화 back. 세로탭 그룹: the earlier screen, slot
  * and 최대화 — kept within the slots it has now; a screen that is gone is not
  * gone back to. Returns false (nothing changed) when the user has moved on.
@@ -100,11 +100,11 @@ export function goBack<P extends string>(
   return true;
 }
 
-/** Why 대기 적용 left the tab alone, for the toast. */
+/** Why 세션 닫기 left the tab alone, for the toast. */
 export function refusalText(reason: StandbyRefusal): string {
   switch (reason) {
-    case 'closed': return '탭이 이미 닫혔거나 대기 중입니다.';
-    case 'no-conversation': return '이 탭의 대화를 알 수 없어 대기로 바꿀 수 없습니다.';
+    case 'closed': return '탭이 이미 닫혀 있습니다.';
+    case 'no-conversation': return '이 탭의 대화를 알 수 없어 세션을 닫지 않았습니다.';
     case 'background': return '백그라운드에서 실행 중인 작업이 있어 그대로 둡니다.';
     case 'working': return '그 사이 작업을 시작해 그대로 둡니다.';
     case 'input': return '승인이나 선택을 기다리고 있어 그대로 둡니다.';

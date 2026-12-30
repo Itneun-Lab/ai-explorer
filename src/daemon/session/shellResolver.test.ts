@@ -157,7 +157,7 @@ describe('starting by full path (a planted claude.cmd / chcp.bat in the project 
   });
 });
 
-describe('conversation (대기 전환: a tab starts on its own conversation id)', () => {
+describe('conversation (a tab starts on its own conversation id)', () => {
   const U = '0f6e1c2a-3b4d-4e5f-8a9b-0c1d2e3f4a5b';
   const line = (r: { args: string[] }): string => r.args[1]!.replace(`${CHCP} 65001 >nul & `, '');
 

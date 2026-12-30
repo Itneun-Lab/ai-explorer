@@ -134,8 +134,8 @@
   }
 
   /** A menu was closed with Esc or its item clicked: the keyboard goes back from the 세로탭 row
-   *  (or a slot's ⋯ button) to the focused slot (its terminal, or the 대기
-   *  screen there). */
+   *  (or a slot's ⋯ button) to the focused slot (its terminal, or the
+   *  closed tab's screen there). */
   function keyboardToTerminal(): void {
     const a = document.activeElement as HTMLElement | null;
     if (a && a.closest('.dock, .slot-head') && !a.matches('input, textarea')) a.blur();

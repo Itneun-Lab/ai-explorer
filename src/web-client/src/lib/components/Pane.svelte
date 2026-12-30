@@ -3,7 +3,7 @@
   import TabBar from './TabBar.svelte';
   import TerminalView from './TerminalView.svelte';
   import ClosedScreen from './ClosedScreen.svelte';
-  import { isStandby, type SessionRow } from '../api/types';
+  import { isClosed, type SessionRow } from '../api/types';
   import { layoutStore, type PaneId } from '../stores/layoutStore.svelte';
   import { sessionsStore } from '../stores/sessionsStore.svelte';
   import { settingsStore } from '../stores/settingsStore.svelte';
@@ -29,11 +29,11 @@
   // filter hoisted, every slot in the each block is unconditionally rendered
   // and Svelte preserves them by id across array reassignments.
   const runningSessions = $derived(paneSessions.filter((s) => s.status === 'running'));
-  // A 대기 tab made active (clicking it doesn't reopen it): its last screen
-  // and "키를 누르면 이어서 시작" until the first key or the button.
-  const standbyActive = $derived(paneSessions.find((s) => s.id === activeSid && isStandby(s)) ?? null);
+  // The active tab is closed (유휴 탭 자동 종료 while it was shown, or moved to
+  // with Ctrl+Tab): its last screen until the first key or the button.
+  const closedActive = $derived(paneSessions.find((s) => s.id === activeSid && isClosed(s)) ?? null);
   let reopening = $state(false);
-  async function reopenStandby(s: SessionRow): Promise<void> {
+  async function reopenClosed(s: SessionRow): Promise<void> {
     if (reopening) return;
     reopening = true;
     try {
@@ -101,7 +101,7 @@
     // terminal at the new container size — that gap is exactly the visual
     // we're trying to hide. Skip on the very first resize for a pane (still
     // null lastSent) so freshly opened tabs don't flash the overlay.
-    if (opts.showOverlay && lastSent !== null && !standbyActive) {
+    if (opts.showOverlay && lastSent !== null && !closedActive) {
       resizing = true;
       if (resizingHideTimer !== null) {
         clearTimeout(resizingHideTimer);
@@ -113,9 +113,9 @@
   function flushResize(): void {
     resizeTimer = null;
     const sid = activeSid;
-    // A 대기 tab on display has no terminal to fit: nothing to resize. A pane
+    // A closed tab on display has no terminal to fit: nothing to resize. A pane
     // behind a maximized one (display:none) keeps its PTY's size until shown.
-    if (!sid || !paneEl || standbyActive?.id === sid || !takesRoom(paneEl)) {
+    if (!sid || !paneEl || closedActive?.id === sid || !takesRoom(paneEl)) {
       if (resizing) resizing = false;
       return;
     }
@@ -356,10 +356,10 @@
         <TerminalView sid={s.id} takesKeyboard={() => s.id === activeSid && hasKeyboard()} />
       </div>
     {/each}
-    {#if standbyActive}
-      {#each [standbyActive] as s (s.id)}
+    {#if closedActive}
+      {#each [closedActive] as s (s.id)}
         <ClosedScreen session={s} show={true} measure={() => paneCellDimensions(paneEl)} busy={reopening}
-                      keyed={isFocused} onreopen={() => void reopenStandby(s)} />
+                      keyed={isFocused} onreopen={() => void reopenClosed(s)} />
       {/each}
     {/if}
     {#if activeSid === null}

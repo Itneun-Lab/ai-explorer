@@ -66,7 +66,6 @@ describe('STATE_BADGE', () => {
     expect(STATE_BADGE.working?.label).toBe('작업 중');
     expect(STATE_BADGE.done?.label).toBe('✓ 끝남');
     expect(STATE_BADGE.input?.label).toBe('! 확인 필요');
-    expect(STATE_BADGE.standby?.label).toBe('대기');
     expect(STATE_BADGE.closed?.label).toBe('닫힘');
     expect(STATE_BADGE.exited?.label).toBe('종료');
     expect(STATE_BADGE.starting?.label).toBe('시작 중');

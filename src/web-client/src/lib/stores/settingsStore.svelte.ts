@@ -38,16 +38,16 @@ export class SettingsStore {
   /** 작업 완료 알림: Windows notification when a claude/codex tab finishes out of view. */
   workDoneNotify = $state<boolean>(true);
   idleSuspendEnabled = $state<boolean>(false);
-  /** 보고 있는 탭도 대기 as saved: null = not chosen yet (tabs on screen are
+  /** 보고 있는 탭도 닫기 as saved: null = not chosen yet (tabs on screen are
    *  left alone; see visibleStandbyShown for what the toggle shows). */
   idleSuspendVisible = $state<boolean | null>(null);
   idleSuspendMinutes = $state<number>(10);
-  /** 대기 전환 방식: 'confirm' (확인 후) offers 대기 in a card instead. */
+  /** 세션 닫는 방식: 'confirm' (확인 후) offers closing in a card instead. */
   idleSuspendMode = $state<IdleSuspendMode>('auto');
-  /** The one-time notice that idle suspend now puts claude/codex tabs in 대기
-   *  was seen. Shown only while idleSuspendEnabled is on (see standbyNoticeDue). */
+  /** The one-time notice that idle suspend now closes claude/codex tabs by their
+   *  work was seen. Shown only while idleSuspendEnabled is on (see standbyNoticeDue). */
   standbyNoticeSeen = $state<boolean>(true);
-  /** Same, for the later change that tabs on screen go to 대기 too. One
+  /** Same, for the later change that tabs on screen are closed too. One
    *  banner tells both: due while either is unseen. */
   standbyVisibleNoticeSeen = $state<boolean>(true);
   /** Days to keep an ended session's log (0 = forever). */
@@ -88,15 +88,15 @@ export class SettingsStore {
     return !this.dataPathConfirmed || this.layoutMode === null || !this.onboardingDone;
   }
 
-  /** Someone who had 유휴 탭 자동 종료 on before it learned 대기 (or before
-   *  tabs on screen went to 대기 too) should hear once that it now works
+  /** Someone who had 유휴 탭 자동 종료 on before it closed Claude·Codex tabs by
+   *  their work (or before it closed tabs on screen too) should hear once that it now works
    *  differently. Off, nothing changed for them. */
   get standbyNoticeDue(): boolean {
     return this.loaded && !this.firstRun && this.idleSuspendEnabled
       && (!this.standbyNoticeSeen || !this.standbyVisibleNoticeSeen);
   }
 
-  /** What the 보고 있는 탭도 대기 toggle shows: the choice, else what applies
+  /** What the 보고 있는 탭도 닫기 toggle shows: the choice, else what applies
    *  now — off while 유휴 탭 자동 종료 is on (tabs on screen are left alone
    *  until chosen), on while it is off (turning it on chooses it). */
   get visibleStandbyShown(): boolean {
@@ -127,7 +127,7 @@ export class SettingsStore {
   async update(patch: Partial<UserSettings>): Promise<SettingsUpdateResult> {
     const result = await this.client.updateSettings(patch);
     // As the daemon counts it: answered, 유휴 탭 자동 종료 turned on here, or
-    // 보고 있는 탭도 대기 chosen either way. Turned on with no choice yet
+    // 보고 있는 탭도 닫기 chosen either way. Turned on with no choice yet
     // and none now, it is chosen on.
     const turnedOn = patch.idleSuspendEnabled === true && !this.idleSuspendEnabled;
     const chose = patch.idleSuspendVisible !== undefined;
@@ -167,7 +167,7 @@ export class SettingsStore {
 
 export const settingsStore = new SettingsStore();
 
-/** 설정 › 적용: the 보고 있는 탭도 대기 value to send, or undefined for none.
+/** 설정 › 적용: the 보고 있는 탭도 닫기 value to send, or undefined for none.
  *  Turning 유휴 탭 자동 종료 on sends what the switch shows — the confirm
  *  text says the same — even when unchanged (the daemon's default for an
  *  unset choice could differ from a stale switch). Staying on, only a change

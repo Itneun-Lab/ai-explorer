@@ -156,6 +156,18 @@ describe('sessions rename + move-pane', () => {
 });
 
 describe('sessions suspend', () => {
+  it('marks the tab as closed on purpose, except when the caller opens it again itself (CLI update)', async () => {
+    const { server, sm, auth, close } = setup();
+    try {
+      const a = sm.create({ tool: 'claude', cwd: '.', cols: 80, rows: 24 });
+      const b = sm.create({ tool: 'claude', cwd: '.', cols: 80, rows: 24 });
+      await server.inject({ method: 'POST', url: `/api/sessions/${a}/suspend`, headers: auth });
+      await server.inject({ method: 'POST', url: `/api/sessions/${b}/suspend`, headers: auth, payload: { reopening: true } });
+      expect(sm.get(a)).toMatchObject({ status: 'orphaned', standbyAt: expect.any(Number) });
+      expect(sm.get(b)).toMatchObject({ status: 'orphaned', standbyAt: null });
+    } finally { await close(); }
+  });
+
   it('POST /api/sessions/:id/suspend orphans a running session', async () => {
     const { server, sm, store, auth, close } = setup();
     try {
@@ -568,7 +580,7 @@ describe('GET /api/sessions/:id/info', () => {
     } finally { await close(); }
   });
 
-  it('state follows the row: closed, 대기, ended', async () => {
+  it('state follows the row: closed (a row 3.5.85 showed as 대기 too), ended', async () => {
     const { sm, store, get, close } = infoSetup();
     try {
       const a = sm.create({ tool: 'shell', cwd: join(root, 's1'), cols: 80, rows: 24 });
@@ -578,7 +590,7 @@ describe('GET /api/sessions/:id/info', () => {
 
       const b = sm.create({ tool: 'shell', cwd: join(root, 's2'), cols: 80, rows: 24 });
       store.standbyOne(b, 2000);
-      expect((await get(b)).json().state).toBe('standby');
+      expect((await get(b)).json().state).toBe('closed');
 
       const c = sm.create({ tool: 'shell', cwd: join(root, 's3'), cols: 80, rows: 24 });
       sm.kill(c);

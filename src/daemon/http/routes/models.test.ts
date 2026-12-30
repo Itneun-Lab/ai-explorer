@@ -37,7 +37,9 @@ describe('GET /api/models/:tool', () => {
     const { f } = app();
     const r = await f.inject({ method: 'GET', url: '/api/models/claude' });
     expect(r.json()).toMatchObject({ tool: 'claude', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] });
-    expect(r.json().models.map((m: { id: string }) => m.id)).toEqual(['fable', 'opus', 'sonnet', 'haiku']);
+    const ids = r.json().models.map((m: { id: string }) => m.id);
+    expect(ids.slice(0, 4)).toEqual(['fable', 'opus', 'sonnet', 'haiku']);
+    expect(ids).toContain('claude-opus-5-5');
   });
 
   it('a list that can\'t be had is still 200, empty, with the reason in Korean', async () => {

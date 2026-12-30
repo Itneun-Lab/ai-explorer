@@ -2,8 +2,7 @@ import { compareTabOrder, type CreateSessionRequest, type SessionRow } from '../
 import { HttpClient } from '../api/httpClient';
 import { liftDataUnreachable } from './storageStore.svelte';
 
-/** Where a tab sat before it was reopened: reopening (다시 열기, ↻, 대기
- *  해제) makes a new row, and a new row would otherwise go to the end.
+/** Where a tab sat before it was reopened: reopening (다시 열기, ↻) makes a new row, and a new row would otherwise go to the end.
  *  `before`/`after`: the ids around it then, nearest first. */
 interface Spot { oldId: string; before: string[]; after: string[]; index: number }
 
@@ -152,10 +151,11 @@ export class SessionsStore {
     await this.refresh();
   }
 
-  /** Suspend (orphan) a running session — the "탭 닫기" action. Keeps it
-   *  restorable; the faded tab can be clicked to acceptRestore. */
-  async suspend(id: string): Promise<void> {
-    await this.client.suspendSession(id);
+  /** Suspend (orphan) a running session — the "세션 닫기" action. Keeps it
+   *  restorable; the faded tab can be clicked to acceptRestore. `reopening`:
+   *  the caller opens it again itself (see HttpClient.suspendSession). */
+  async suspend(id: string, reopening = false): Promise<void> {
+    await this.client.suspendSession(id, reopening);
     await this.refresh();
   }
 
@@ -175,7 +175,7 @@ export class SessionsStore {
   }
 
   /**
-   * 모델 바꾸기. A running tab is restarted on its conversation: the new id
+   * 이 CLI 기본모델 변경. A running tab is restarted on its conversation: the new id
    * is returned and its row takes the old one's place, as in restart. A tab
    * with no process only has the values saved and keeps its id.
    */

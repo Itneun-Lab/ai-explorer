@@ -2,17 +2,16 @@
   import { settingsStore } from '../stores/settingsStore.svelte';
   import { cachedLastScreen, fitLines, loadLastScreen, terminalCell } from '../terminal/lastScreen';
   import { DEFAULT_TERMINAL_FONT_SIZE, clampLineHeight, normalizeFontFamily } from '../terminal/appearance';
-  import { isStandby, type SessionRow } from '../api/types';
+  import { keepsConversation, type SessionRow } from '../api/types';
   import { standbyFocus } from '../stores/standbyFocus.svelte';
   import { typingElsewhere } from '../terminal/keyboard';
 
   /**
    * A closed tab's place on screen: its last screen, faintly, behind a card
-   * that reopens it. Two kinds:
-   *  - closed (the user or the old idle rule ended it): "다시 열기".
-   *  - 대기 (the app put it to rest, isStandby): the first key typed here, or
-   *    the button, reopens it on the same conversation. That key only wakes
-   *    the tab; it is not sent to the CLI.
+   * that reopens it. The same for every closed tab,
+   * whether the user closed it or 유휴 탭 자동 종료 did: the button, or the
+   * first key typed here. That key only reopens the tab; it is not sent to
+   * the CLI.
    */
   let { session, show, measure, keyed, busy, onreopen }: {
     session: SessionRow;
@@ -26,7 +25,8 @@
     onreopen: () => void;
   } = $props();
 
-  const standby = $derived(isStandby(session));
+  const resumes = $derived(keepsConversation(session));
+
   let el: HTMLElement | undefined = $state(undefined);
 
   // ─── The last screen ────────────────────────────────────────────────────
@@ -60,7 +60,7 @@
     ghost && ghost.sid === session.id && h > 0 ? fitLines(ghost.lines, h / ghostFont.cell.h) : null,
   );
 
-  // ─── 대기: the first key reopens ─────────────────────────────────────────
+  // ─── The first key reopens ──────────────────────────────────────────────
   // The keyboard comes here when the tab becomes the focused one (as a
   // terminal would take it), or when asked again (standbyFocus: a click on
   // the tab that was already active), unless a text field, a dialog, a menu
@@ -69,7 +69,7 @@
   // from it, or keys meant to wake this tab would go to that CLI.
   $effect(() => {
     void standbyFocus.tick;
-    if (!keyed || !standby || !el) return;
+    if (!keyed || !el) return;
     if (overlayOpen()) return;
     if (typingElsewhere()) return;
     el.focus({ preventScroll: true });
@@ -80,24 +80,26 @@
     return document.querySelector('[role="dialog"], [role="menu"]') !== null;
   }
 
-  /** A key that starts typing: printable, Enter, Space, or an IME's first. */
+  /** A key that starts typing: printable, Enter, Space, or an IME's first.
+   *  Not one held down since before the tab closed (Enter on 세션 닫기's own
+   *  question), which would reopen it at once. */
   function wakes(e: KeyboardEvent): boolean {
-    if (e.ctrlKey || e.altKey || e.metaKey) return false;
+    if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return false;
     return e.key === 'Enter' || e.key === 'Process' || e.isComposing || [...e.key].length === 1;
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    if (!standby || busy || !wakes(e) || overlayOpen()) return;
+    if (busy || !wakes(e) || overlayOpen()) return;
     e.preventDefault();
     e.stopPropagation();
     onreopen();
   }
 </script>
 
-<!-- Takes keys like the terminal it stands in for (대기: the first key reopens). -->
+<!-- Takes keys like the terminal it stands in for: the first key reopens. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="closed" bind:this={el} bind:clientHeight={h} tabindex="-1" role="group"
-     aria-label={standby ? '대기 중인 탭' : '닫힌 탭'} onkeydown={onKeyDown}>
+     aria-label="닫힌 탭" onkeydown={onKeyDown}>
   {#if ghostLines}
     <div class="ghost" aria-hidden="true">
       <pre style:font-family={ghostFont.family} style:font-size="{ghostFont.size}px"
@@ -106,24 +108,14 @@
     </div>
   {/if}
   <div class="ph" class:over-ghost={!!ghostLines}>
-    {#if standby}
-      <p class="ph-title">대기 중입니다. 메모리를 비워 두었습니다.</p>
-      <p class="ph-key">{busy ? '여는 중…' : '키를 누르면 같은 대화로 이어서 시작합니다.'}</p>
-      <div class="ph-actions">
-        <button class="ph-primary" disabled={busy} onclick={(e) => { e.stopPropagation(); onreopen(); }}>
-          {busy ? '여는 중…' : '이어서 시작'}
-        </button>
-      </div>
-      <p class="ph-hint">누른 키는 CLI로 보내지 않습니다.{ghostLines ? ' 뒤에 흐리게 보이는 글자는 대기 직전 화면입니다.' : ''}</p>
-    {:else}
-      <p class="ph-title">세션이 닫혀 있습니다.</p>
-      <div class="ph-actions">
-        <button class="ph-primary" disabled={busy} onclick={(e) => { e.stopPropagation(); onreopen(); }}>
-          {busy ? '여는 중…' : '다시 열기 (대화 이어서)'}
-        </button>
-      </div>
-      {#if ghostLines}<p class="ph-hint">뒤에 흐리게 보이는 글자는 닫히기 직전 화면입니다.</p>{/if}
-    {/if}
+    <p class="ph-title">세션이 닫혀 있습니다.</p>
+    <p class="ph-key">{busy ? '여는 중…' : resumes ? '키를 누르면 대화를 이어서 다시 엽니다.' : '키를 누르면 다시 엽니다.'}</p>
+    <div class="ph-actions">
+      <button class="ph-primary" disabled={busy} onclick={(e) => { e.stopPropagation(); onreopen(); }}>
+        {busy ? '여는 중…' : resumes ? '다시 열기 (대화 이어서)' : '다시 열기'}
+      </button>
+    </div>
+    <p class="ph-hint">누른 키는 CLI로 보내지 않습니다.{ghostLines ? ' 뒤에 흐리게 보이는 글자는 닫히기 직전 화면입니다.' : ''}</p>
   </div>
 </div>
 

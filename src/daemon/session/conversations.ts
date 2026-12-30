@@ -1,5 +1,5 @@
 /**
- * The CLI's own conversation id for a claude or codex tab (대기 전환): the tab
+ * The CLI's own conversation id for a claude or codex tab (유휴 탭 자동 종료): the tab
  * starts and restarts on that conversation (shellResolver ConversationStart)
  * instead of "the newest one in the folder", which could be another tab's.
  *

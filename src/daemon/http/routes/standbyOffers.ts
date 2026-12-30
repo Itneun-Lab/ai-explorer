@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { IdleSuspendMonitor } from '../../session/IdleSuspendMonitor.js';
 
-/** What the routes need of IdleSuspendMonitor (대기 전환 방식 확인 후). */
+/** What the routes need of IdleSuspendMonitor (세션 닫는 방식 확인 후). */
 export type StandbyOffersApi = Pick<IdleSuspendMonitor, 'offers' | 'onOffers' | 'accept' | 'dismiss'>;
 
 export interface StandbyOfferRoutesDeps {
@@ -29,7 +29,7 @@ function sinceOf(body: unknown): number | undefined | false {
 }
 
 /**
- * The 대기 전환 제안 card (확인 후): 대기 적용 checks the tab once more and
+ * The 세션 닫기 제안 card (확인 후): 세션 닫기 checks the tab once more and
  * puts it to rest, or says why not; × / 돌아가기 dismisses the offer until
  * the tab works and finishes again. The offers themselves reach the window
  * over the stream ('standby-offers').

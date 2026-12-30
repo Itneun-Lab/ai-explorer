@@ -4,7 +4,7 @@ export type BadgeTone = 'work' | 'done' | 'input' | 'muted';
 
 /**
  * State badges of the list and the tab bar. `idle` (running, nothing new) has
- * no badge, like the desktop tab; 대기 is the app's word for standby.
+ * no badge, like the desktop tab.
  */
 export const STATE_BADGE: Record<RemoteTabState, { label: string; tone: BadgeTone } | null> = {
   working: { label: '작업 중', tone: 'work' },
@@ -13,7 +13,6 @@ export const STATE_BADGE: Record<RemoteTabState, { label: string; tone: BadgeTon
   input: { label: '! 확인 필요', tone: 'input' },
   idle: null,
   starting: { label: '시작 중', tone: 'muted' },
-  standby: { label: '대기', tone: 'muted' },
   closed: { label: '닫힘', tone: 'muted' },
   exited: { label: '종료', tone: 'muted' },
 };

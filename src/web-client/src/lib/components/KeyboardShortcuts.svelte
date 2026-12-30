@@ -10,7 +10,7 @@
   import { groupsStore } from '../stores/groupsStore.svelte';
   import { modelFields } from '../modelChoice';
   import { findOpenForReopen } from '../twinTab';
-  import { isStandby, type SessionRow } from '../api/types';
+  import { isClosed, type SessionRow } from '../api/types';
   import { launchTarget, screenOrder, slotCount, slotPaneId, stepScreen } from '../groups/groupModel';
 
   const groupMode = (): boolean => settingsStore.screenStyle === 'groups';
@@ -48,7 +48,7 @@
    *  no second process on the conversation. */
   async function goToOpen(s: SessionRow, ct: ClosedTab): Promise<void> {
     const label = s.tabLabel ?? s.tool;
-    const restore = s.status === 'orphaned' && !isStandby(s);
+    const restore = isClosed(s);
     try {
       if (groupMode()) {
         const { cols, rows } = paneCellDimensions(document.querySelector('.screen.shown .slot') as HTMLElement | null);
@@ -150,23 +150,12 @@
     if (sid) layoutStore.setActive(target, sid);
   }
 
-  /** The pane tab-navigation acts on: the focused pane, else the first pane
-   *  with an active session, else the first pane. */
-  function resolveActivePane(): PaneId | null {
-    const panes = layoutStore.panes();
-    if (panes.length === 0) return null;
-    const focused = layoutStore.focusedPaneId;
-    if (focused && panes.includes(focused)) return focused;
-    for (const p of panes) if (layoutStore.getActive(p)) return p;
-    return panes[0] ?? null;
-  }
-
   /** Switch the active tab within the resolved pane. direction +1 = next,
    *  -1 = previous; wraps around. Tab order mirrors TabBar's
    *  `tabsInPane` (pinned first) so the cycle matches what the user sees. */
   function cycleTab(direction: 1 | -1): void {
     if (groupMode()) { cycleScreen(direction); return; }
-    const pane = resolveActivePane();
+    const pane = layoutStore.currentPane();
     if (!pane) return;
     const tabs = sessionsStore.tabsInPane(pane);
     if (tabs.length < 2) return;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidEffort, isValidModel, modelBadge, modelFlags, stripModelArgs } from './tabModel.js';
+import { CLAUDE_MODEL_ALIASES, CLAUDE_MODEL_VERSIONS, claudeModelLabel, isValidEffort, isValidModel, modelBadge, modelFlags, stripModelArgs } from './tabModel.js';
 
 describe('isValidModel', () => {
   it('takes model names of every CLI', () => {
@@ -11,6 +11,23 @@ describe('isValidModel', () => {
     for (const m of ['', '-x', '--dangerously-skip-permissions', 'a b', 'a&b', 'a"b', 'a|b', 'a^b', 'x'.repeat(129)]) {
       expect(isValidModel(m), m).toBe(false);
     }
+  });
+});
+
+describe('claude names', () => {
+  it('every one can go on a command line, once', () => {
+    const all = [...CLAUDE_MODEL_ALIASES, ...CLAUDE_MODEL_VERSIONS];
+    expect(all.every(isValidModel)).toBe(true);
+    expect(new Set(all).size).toBe(all.length);
+    // Each family can be kept on a version.
+    for (const a of CLAUDE_MODEL_ALIASES) expect(CLAUDE_MODEL_VERSIONS.some((v) => v.startsWith(`claude-${a}-`)), a).toBe(true);
+  });
+
+  it('labels tell the version, and an alias as the latest', () => {
+    expect(claudeModelLabel('claude-opus-5-5')).toBe('Opus 5.5');
+    expect(claudeModelLabel('claude-sonnet-5')).toBe('Sonnet 5');
+    expect(claudeModelLabel('haiku')).toBe('최신 Haiku');
+    expect(claudeModelLabel('claude-sonnet-4-6[1m]')).toBe('claude-sonnet-4-6[1m]');
   });
 });
 

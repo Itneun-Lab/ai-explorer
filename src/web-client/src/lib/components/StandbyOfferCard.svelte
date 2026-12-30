@@ -7,8 +7,8 @@
   import { HANDOFF_HINT } from '../tabActions';
 
   /**
-   * 대기 전환 제안 (대기 전환 방식 확인 후): the tabs the daemon would have
-   * put to 대기, each with 보기 and 대기 적용. Sits under the title bar, out
+   * 세션 닫기 제안 (세션 닫는 방식 확인 후): the idle tabs the daemon would
+   * have closed, each with 보기 and 세션 닫기. Sits under the title bar, out
    * of the prompt's way, and never takes the keyboard: a press anywhere on
    * it keeps focus in the terminal (no mid-composition blur of the IME
    * proxy). Ignored, it just stays; nothing is applied on its own.
@@ -37,23 +37,23 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <section
     class="card"
-    aria-label="대기 전환 제안"
+    aria-label="세션 닫기 제안"
     style:top="{top}px"
     style:max-height="calc(100vh - {top + 16}px)"
     onmousedown={keepFocus}
   >
     <header>
-      <strong>대기 전환 제안</strong>
+      <strong>세션 닫기 제안</strong>
       <button
         class="x"
-        aria-label="제안 닫기"
-        title="닫기: 이 탭들은 다시 작업을 마칠 때까지 제안하지 않습니다"
+        aria-label="제안 지우기"
+        title="제안 지우기: 이 탭들은 다시 작업을 마칠 때까지 제안하지 않습니다"
         onclick={() => offers.dismissAll()}
       >×</button>
     </header>
     <p class="desc">
-      작업을 마치고 {settingsStore.idleSuspendMinutes}분 넘게 쉬고 있는 탭입니다. 대기로 바꾸면 CLI를 끝내 메모리를
-      비우고, 키를 누르면 같은 대화로 이어서 시작합니다.
+      작업을 마치고 {settingsStore.idleSuspendMinutes}분 넘게 쉬고 있는 탭입니다. 세션을 닫으면 CLI를 끝내 메모리를
+      비우고, 다시 열면 같은 대화로 이어집니다.
     </p>
     <p class="desc hint">{HANDOFF_HINT}</p>
     <ul>
@@ -74,7 +74,7 @@
             {:else}
               <button disabled={busy} title="이 탭을 보여 줍니다" onclick={() => offers.view(o.id)}>보기</button>
             {/if}
-            <button class="primary" disabled={busy} onclick={() => offers.accept(o.id)}>대기 적용</button>
+            <button class="primary" disabled={busy} onclick={() => offers.accept(o.id)}>세션 닫기</button>
           </span>
         </li>
       {/each}

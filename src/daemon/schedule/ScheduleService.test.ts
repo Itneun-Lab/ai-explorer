@@ -121,7 +121,7 @@ let svc: ScheduleService;
 let events: ScheduleEvent[];
 let idn = 0;
 
-/** Set: runs restart a CLI whose draft sat this long (대기 전환's minutes). */
+/** Set: runs restart a CLI whose draft sat this long (유휴 탭 자동 종료's minutes). */
 let staleDraftMs: number | undefined;
 let bgTabs: Set<string>;
 
@@ -303,7 +303,7 @@ describe('running on time', () => {
     expect(sm.delivered).toHaveLength(1);
   });
 
-  describe('a stale draft (대기 전환\'s minutes untouched)', () => {
+  describe('a stale draft (유휴 탭 자동 종료\'s minutes untouched)', () => {
     const TEN = 10 * 60_000;
     async function staleTab(setup: (id: string) => void = () => {}) {
       staleDraftMs = TEN;
@@ -803,10 +803,10 @@ describe('prompts from outside (the remote web)', () => {
 
   it('not running or CLI gone', () => {
     const closed = sm.addRow({ status: 'orphaned' });
-    expect(svc.outsideBlock(closed.id, null)).toBe('대기 중이거나 닫힌 탭은 원격에서 지시할 수 없습니다');
+    expect(svc.outsideBlock(closed.id, null)).toBe('닫힌 탭은 원격에서 지시할 수 없습니다');
     const gone = idle();
     sm.cli.set(gone.id, 'gone');
-    expect(svc.outsideBlock(gone.id, null)).toBe('대기 중이거나 닫힌 탭은 원격에서 지시할 수 없습니다');
+    expect(svc.outsideBlock(gone.id, null)).toBe('닫힌 탭은 원격에서 지시할 수 없습니다');
   });
 
   it('working, waiting for input, keys, draft, not ready', () => {

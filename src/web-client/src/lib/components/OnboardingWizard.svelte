@@ -466,10 +466,16 @@
         {/if}
         {#if groups}
           <h4>세로탭</h4>
+          {#if mode === 'first' && !before.groupRailCollapsed}
+            <!-- No folding choice on a first run: someone who has never seen
+                 the rail would start with it hidden and not know where it went. -->
+            <p class="desc-faint">세로탭은 왼쪽에 항상 표시됩니다. 시작한 뒤 세로탭 맨 아래의 "탭 접기"로 접어 둘 수 있습니다.</p>
+          {:else}
           <label class="toggle">
             <input type="checkbox" bind:checked={v.groupRailCollapsed} />세로탭 접어 두기
           </label>
           <p class="desc-faint">켜면 세로탭이 왼쪽 가장자리의 얇은 띠로 접히고, 마우스를 올릴 때만 나옵니다. 세로탭 맨 아래 버튼으로 언제든 바꿀 수 있습니다.</p>
+          {/if}
         {:else}
         <h4>탭 표시 방식</h4>
         <div class="cards three">

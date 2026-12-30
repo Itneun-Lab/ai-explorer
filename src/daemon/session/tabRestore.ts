@@ -23,7 +23,7 @@ export interface TabRestoreHost {
   /** The user's extra launch flags for a CLI (Settings › CLI 설정). */
   extraFlags(tool: string): string;
   create(req: CreateRequest, keep?: { tabOrder?: number | null }): string;
-  suspend(id: string, reason: string): void;
+  suspend(id: string, reason: 'restart'): void;
   conversationOf(row: Pick<SessionRow, 'tool' | 'command' | 'cliSessionId'>): string | null;
   /** Runs `fn` with sessions-changed held back; `changed()` marks that one is
    *  due, sent after `fn` ends (however it ends). */
@@ -166,7 +166,7 @@ export class TabRestorer {
     return newId;
   }
 
-  /** `override`: the model and effort the NEW tab starts with (모델 바꾸기);
+  /** `override`: the model and effort the NEW tab starts with (이 CLI 기본모델 변경);
    *  the old row keeps its own, so a restart that is refused or fails leaves
    *  the tab as it was. Null also when `oldId` was already replaced by a tab
    *  that runs other values than `override`: that answer would say the values
@@ -217,7 +217,7 @@ export class TabRestorer {
 
   /**
    * The request that opens `old` again: its folder, CLI, name, command, profile,
-   * and the model and effort it runs on (`opts.model` instead, for 모델 바꾸기:
+   * and the model and effort it runs on (`opts.model` instead, for 이 CLI 기본모델 변경:
    * a null there means the CLI's default, so it is not `??`). The three
    * ways to replace a tab differ only in the conversation id and whether the
    * 세로탭 slot is kept (a reopened closed tab goes where the client puts it:

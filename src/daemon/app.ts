@@ -26,6 +26,8 @@ import { autoUpdateOutdatedClis, cliInstallsBlocked, isAutoUpdateEnabled, type C
 import { CliUpdateNotice, newlyUpdatable, noticeCheckDue, startupUpdatePlan } from './util/cliUpdateNotice.js';
 import { effectiveCliFlags } from './config/cliOptions.js';
 import { ensureKoreanAssets } from './config/cliLanguage.js';
+import { codexReadsHandoff } from './config/handoffStart.js';
+import { defaultRulesPaths } from './util/agentRules.js';
 import { CliSignalSetup } from './config/cliSignals.js';
 import { SignalHub } from './session/signalHub.js';
 import { randomUUID } from 'node:crypto';
@@ -182,6 +184,7 @@ export async function startDaemon(opts: DaemonStartOptions = {}): Promise<Daemon
       tool, config.cliOptions, config.yoloMode, () => ensureKoreanAssets(root),
       (t) => cliSignals.forTool(t)?.flags ?? null,
       tab,
+      (replaced) => codexReadsHandoff(defaultRulesPaths(), replaced),
     ),
     signalHub,
     signalEnv: (tool) => cliSignals.forTool(tool)?.env ?? null,
@@ -287,10 +290,10 @@ export async function startDaemon(opts: DaemonStartOptions = {}): Promise<Daemon
     isVisible: (id) => groupView.isVisible(id),
     // 세로탭 그룹: the panes' active tabs are off screen (only the view counts).
     panesShown: () => config.screenStyle !== 'groups',
-    // 보고 있는 탭도 대기: only when chosen (notice accepted or the setting).
+    // 보고 있는 탭도 닫기: only when chosen (notice accepted or the setting).
     visibleStandby: () => config.idleSuspendVisible === true,
     inBackground: (id) => background.has(id),
-    // 대기 전환 방식 확인 후: offer 대기 in the window's card instead.
+    // 세션 닫는 방식 확인 후: offer closing in the window's card instead.
     confirmFirst: () => config.idleSuspendMode === 'confirm',
     getConfig: () => ({
       // Default OFF: idle-suspend can kill background processes that run
@@ -301,7 +304,7 @@ export async function startDaemon(opts: DaemonStartOptions = {}): Promise<Daemon
     intervalMs: IDLE_SCAN_INTERVAL_MS,
   });
   idleMonitor.start();
-  // 확인 후: a tab offered for 대기 that starts working loses its offer at once.
+  // 확인 후: a tab offered for closing that starts working loses its offer at once.
   const stopOfferWork = sm.onWorkState((id, info) => idleMonitor.workChanged(id, info?.state ?? null));
   // …and so does one the user types into (the next scan is up to a minute off).
   const stopOfferKeys = sm.onUserKey((id) => idleMonitor.keyTyped(id));
@@ -364,7 +367,7 @@ export async function startDaemon(opts: DaemonStartOptions = {}): Promise<Daemon
       return null;
     },
     win32Input: process.platform === 'win32',
-    // A draft untouched for 대기 전환's minutes (on or off) is cleared by
+    // A draft untouched for 유휴 탭 자동 종료's minutes (on or off) is cleared by
     // restarting the CLI on the same conversation (user decision 2026-12-12).
     staleDraftMs: () => (config.idleSuspendMinutes ?? DEFAULT_IDLE_SUSPEND_MINUTES) * 60_000,
     inBackground: (id) => background.has(id),

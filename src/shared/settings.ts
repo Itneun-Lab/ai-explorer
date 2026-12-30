@@ -31,7 +31,7 @@ export type TabStyle = (typeof TAB_STYLES)[number];
 export const SCREEN_STYLES = ['panes', 'groups'] as const;
 export type ScreenStyle = (typeof SCREEN_STYLES)[number];
 
-/** 대기 전환 방식: 'auto' = 자동, 'confirm' = 확인 후. */
+/** 세션 닫는 방식: 'auto' = 자동, 'confirm' = 확인 후. */
 export const IDLE_SUSPEND_MODES = ['auto', 'confirm'] as const;
 export type IdleSuspendMode = (typeof IDLE_SUSPEND_MODES)[number];
 
@@ -88,27 +88,28 @@ export interface UserSettings {
    *  confirmation) while the window or that tab is not in view. */
   workDoneNotify: boolean;
   /** Idle-tab suspend: end a tab's CLI after it's been idle this long,
-   *  reclaiming memory. claude/codex tabs that know their conversation go to
-   *  대기 (resume on a key), on screen too when idleSuspendVisible; the rest
-   *  stay restorable (orphaned) and only while hidden. */
+   *  reclaiming memory. Every tab stays restorable (orphaned), as after
+   *  세션 닫기. claude/codex tabs that know their conversation are closed once
+   *  their work is done, on screen too when idleSuspendVisible; the rest once
+   *  quiet, and only while hidden. */
   idleSuspendEnabled: boolean;
-  /** 보고 있는 탭도 대기: claude/codex tabs on screen go to 대기 too (3.5.56).
+  /** 보고 있는 탭도 닫기: claude/codex tabs on screen are closed too (3.5.56).
    *  Only true does: absent (everyone who had idle suspend on before, until
    *  they answer the notice) and false leave tabs on screen alone. Set true
    *  when the setting is turned on with it absent, or the notice is accepted. */
   idleSuspendVisible: boolean;
   /** Minutes before a tab is suspended. */
   idleSuspendMinutes: number;
-  /** 대기 전환 방식 for claude/codex tabs that would go to 대기: 'auto' puts
-   *  them to rest by itself, 'confirm' (확인 후) only offers it in a card and
-   *  waits for 대기 적용. The other tabs' idle end (agy, tabs without a known
+  /** 세션 닫는 방식 for claude/codex tabs that would be closed: 'auto' closes
+   *  them by itself, 'confirm' (확인 후) only offers it in a card and
+   *  waits for 세션 닫기. The other tabs' idle end (agy, tabs without a known
    *  conversation) stays automatic either way. */
   idleSuspendMode: IdleSuspendMode;
-  /** The user saw the one-time notice that 유휴 탭 자동 종료 now puts
-   *  claude/codex tabs in 대기, or turned the setting on themselves. Only
+  /** The user saw the one-time notice that 유휴 탭 자동 종료 now closes
+   *  claude/codex tabs by their work, or turned the setting on themselves. Only
    *  users who had it on before that change see the notice. */
   standbyNoticeSeen: boolean;
-  /** Same, for the later change that tabs on screen may go to 대기 too
+  /** Same, for the later change that tabs on screen may be closed too
    *  (3.5.56, idleSuspendVisible). Only decides whether the notice shows. Set
    *  with standbyNoticeSeen when the notice is answered, the setting turned
    *  on, or idleSuspendVisible chosen; absent for everyone who had it on before. */

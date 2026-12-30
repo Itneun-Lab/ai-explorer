@@ -72,7 +72,7 @@ describe('sessionsStore — a reopened tab keeps its place', () => {
     expect(ids(store)).toEqual(['A2', 'B', 'C2']);
   });
 
-  it('모델 바꾸기 on a running tab (a new id) does the same, and sends the choice and size', async () => {
+  it('이 CLI 기본모델 변경 on a running tab (a new id) does the same, and sends the choice and size', async () => {
     const server = [row('A'), row('B'), row('C')];
     const { client, reopen, store } = fakeDaemon(server);
     await store.refresh();
@@ -82,7 +82,7 @@ describe('sessionsStore — a reopened tab keeps its place', () => {
     expect(ids(store)).toEqual(['A', 'B2', 'C']);
   });
 
-  it('모델 바꾸기 on a tab with no process keeps its id and its place, and reads the list again', async () => {
+  it('이 CLI 기본모델 변경 on a tab with no process keeps its id and its place, and reads the list again', async () => {
     const server = [row('A'), row('B', 'pane-only', 'orphaned'), row('C')];
     const { client, store } = fakeDaemon(server);
     await store.refresh();
@@ -96,7 +96,7 @@ describe('sessionsStore — a reopened tab keeps its place', () => {
     expect(client.listSessions).toHaveBeenCalledTimes(2);
   });
 
-  it('a refused 모델 바꾸기 changes nothing in the list', async () => {
+  it('a refused 이 CLI 기본모델 변경 changes nothing in the list', async () => {
     const server = [row('A'), row('B')];
     const { client, store } = fakeDaemon(server);
     await store.refresh();

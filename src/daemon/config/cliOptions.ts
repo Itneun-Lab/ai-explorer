@@ -15,6 +15,7 @@ import {
 import { modelFlags, stripModelArgs } from '../../shared/tabModel.js';
 import { tabModelApplies, type TabLaunch } from '../session/tabModel.js';
 import { CODEX_INSTRUCTIONS, type KoreanAssets } from './cliLanguage.js';
+import { CODEX_HANDOFF_INSTRUCTIONS } from './handoffStart.js';
 
 /** CLIs that have an auto-approve ("YOLO") flag — see shellResolver YOLO_FLAGS. */
 export const YOLO_CAPABLE_TOOLS: readonly CliOptionTool[] = ['claude', 'codex', 'agy'];
@@ -39,6 +40,11 @@ export type KoreanAssetsSource = KoreanAssets | null | (() => KoreanAssets | nul
  *  tool, or null/'' when that is off for it. Only called for claude, codex and agy. */
 export type SignalFlagsSource = (tool: string) => string | null;
 
+/** Whether a codex tab is told to read docs/handoff.md first
+ *  (config/handoffStart.ts). `replaced`: the user's own
+ *  developer_instructions are replaced by this launch either way. */
+export type HandoffSource = (replaced: boolean) => boolean;
+
 export function effectiveCliFlags(
   tool: string,
   cliOptions: CliOptions | undefined,
@@ -46,6 +52,7 @@ export function effectiveCliFlags(
   lang?: KoreanAssetsSource,
   signals?: SignalFlagsSource,
   tab?: TabLaunch,
+  handoff?: HandoffSource,
 ): EffectiveCliFlags {
   const known = (CLI_OPTION_TOOLS as readonly string[]).includes(tool);
   const opt: CliToolOptions = known ? (cliOptions?.[tool as CliOptionTool] ?? {}) : {};
@@ -59,13 +66,14 @@ export function effectiveCliFlags(
     if (f) parts.push(f);
   }
   // Ours go before the user's args: an open quote in theirs can't take them in.
-  if (opt.korean === true && (tool === 'claude' || tool === 'codex')) {
-    if (tool === 'codex') {
-      parts.push(`-c developer_instructions="${CODEX_INSTRUCTIONS}"`);
-    } else {
-      const assets = typeof lang === 'function' ? lang() : (lang ?? null);
-      if (assets) parts.push(`--settings "${assets.claudeSettings}" --plugin-dir "${assets.claudePlugin}"`);
-    }
+  if (tool === 'codex') {
+    // One flag for both: a second developer_instructions would replace the first.
+    const korean = opt.korean === true;
+    const say = [korean ? CODEX_INSTRUCTIONS : '', handoff?.(korean) ? CODEX_HANDOFF_INSTRUCTIONS : ''].filter(Boolean);
+    if (say.length > 0) parts.push(`-c developer_instructions="${say.join(' ')}"`);
+  } else if (opt.korean === true && tool === 'claude') {
+    const assets = typeof lang === 'function' ? lang() : (lang ?? null);
+    if (assets) parts.push(`--settings "${assets.claudeSettings}" --plugin-dir "${assets.claudePlugin}"`);
   }
   // The tab's own model and effort (shared/tabModel.ts), before the user's
   // args like ours above; they replace the same flags in the user's args.

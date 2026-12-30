@@ -20,7 +20,7 @@ export interface ScreenFeedOptions {
   url: string;
   term: ScreenTerm;
   onStatus(status: ScreenStatus): void;
-  /** The server said the tab ended, went to standby or was replaced. */
+  /** The server said the tab ended, was closed or was replaced. */
   onEnded(): void;
   /** Output was parsed into the terminal buffer (re-render the 글 view). */
   onWritten(): void;
@@ -174,7 +174,7 @@ export class ScreenFeed {
         this.ws = null;
         ws?.close();
         this.opts.onEnded();
-        // Once: the server then sends the last screen of a standby/closed tab
+        // Once: the server then sends the last screen of a closed tab
         // (or the live screen of a reopened one). A connection that ends
         // without ever being ready means there is nothing to show.
         if (again) this.connect(true);

@@ -1,6 +1,6 @@
 /**
  * Keeps each claude/codex tab's conversation id (sessions.cli_session_id)
- * pointing at the conversation the tab is really in (대기 전환). A tab can
+ * pointing at the conversation the tab is really in (유휴 탭 자동 종료). A tab can
  * change conversations by itself — claude's /clear starts a new session id
  * (changelog 2.1.329), codex /new likewise — and tabs opened before ids
  * existed have none. Run after each piece of work (work state done/input):
@@ -12,7 +12,7 @@
  *    conversation, so it keeps its id.
  *  - Else the records of the tab's tool and folder written during the run
  *    are the candidates, less the ids other *running* tabs hold. Exactly one
- *    left, no other open row (running, closed or 대기) holds it, and no
+ *    left, no other open row (running, closed) holds it, and no
  *    other running tab of the same CLI in the same folder worked during the
  *    run without its own id's record among the candidates (that tab could
  *    have written the one left — a new codex tab has no id yet): that is the

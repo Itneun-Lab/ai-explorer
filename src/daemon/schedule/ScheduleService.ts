@@ -42,7 +42,7 @@ export interface ScheduleServiceDeps {
   /** codex reads key events (Windows): its paste goes as win32 input. */
   win32Input: boolean;
   /** How long a draft sits untouched before a run restarts the CLI to clear
-   *  it (대기 전환's minutes, read each time). Unset: a draft only waits. */
+   *  it (유휴 탭 자동 종료's minutes, read each time). Unset: a draft only waits. */
   staleDraftMs?: () => number;
   /** The tab shows the background mark (BackgroundMonitor): never restarted
    *  for a stale draft. */
@@ -419,7 +419,7 @@ export class ScheduleService {
 
   /** decide, with busy tabs looked at only every BUSY_RECHECK_MS (pace) —
    *  except a tab this run reopened itself: nobody else is at work in it,
-   *  and a 10-minute hold could let 대기 전환 close it before the prompt. */
+   *  and a 10-minute hold could let 유휴 탭 자동 종료 close it before the prompt. */
   private decidePaced(run: ActiveRun, now: number): Step {
     const s = this.decide(run, now);
     if (run.reopenedAt !== null) return s;
@@ -477,7 +477,7 @@ export class ScheduleService {
   }
 
   /** Why tab `id`'s CLI may not be restarted to clear a stale draft, or
-   *  null: the rule 대기 전환 ends a CLI by (IdleSuspendMonitor.unrest) — no
+   *  null: the rule 유휴 탭 자동 종료 ends a CLI by (IdleSuspendMonitor.unrest) — no
    *  background work, and no process it started that would die with it. */
   private restartBlock(id: string): string | null {
     const sm = this.deps.sm;
@@ -503,7 +503,7 @@ export class ScheduleService {
     const hold = this.holdOf(id);
     if (hold === 'watching') return '예약으로 넣은 작업이 끝나기를 기다리는 중입니다';
     if (hold === 'using') return '예약이 이 탭에 프롬프트를 넣는 중입니다';
-    const closed = '대기 중이거나 닫힌 탭은 원격에서 지시할 수 없습니다';
+    const closed = '닫힌 탭은 원격에서 지시할 수 없습니다';
     if (row.status !== 'running' || this.deps.sm.cliState(id) === 'gone') return closed;
     const now = this.deps.now();
     const s = nextStep(this.factsFor(id, null, now, { heldByOther: false, ownKeysAt }), now, null);
@@ -776,7 +776,6 @@ export class ScheduleService {
   private targetState(row: SessionRow | null): TargetState {
     if (!row) return 'gone';
     if (row.status === 'running') return this.deps.sm.cliState(row.id) === 'gone' ? 'cli-off' : 'running';
-    if (row.status === 'orphaned') return row.standbyAt !== null ? 'standby' : 'closed';
     return 'closed';
   }
 

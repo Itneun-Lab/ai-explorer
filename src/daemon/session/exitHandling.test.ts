@@ -5,16 +5,16 @@ import type { SessionRow } from '../types/session.js';
 function setup(row: Partial<SessionRow> | null = { id: 's1', tool: 'claude', status: 'running' }) {
   const calls: string[] = [];
   const closeSession = vi.fn((id: string, code: number | null, at: number) => { calls.push(`close ${id} ${code} ${at}`); });
-  const orphanOne = vi.fn();
+  const standbyOne = vi.fn();
   const getSession = vi.fn(() => row as SessionRow | null);
   const host: ExitHandlingHost = {
-    store: { getSession, closeSession, orphanOne },
+    store: { getSession, closeSession, standbyOne },
     now: () => 1000,
     sessionOfPty: (p) => (p === 'pty1' ? 's1' : undefined),
     releaseTab: (sid, ptyId, code) => { calls.push(`release ${sid} ${ptyId} ${code}`); },
     emitMutation: () => { calls.push('mutation'); },
   };
-  return { exits: new ExitHandling(host), closeSession, orphanOne, getSession, calls };
+  return { exits: new ExitHandling(host), closeSession, standbyOne, getSession, calls };
 }
 
 beforeEach(() => {
@@ -85,7 +85,7 @@ describe('ExitHandling.settleStaleRow', () => {
   it('marks the row restorable for a suspend', () => {
     const t = setup();
     t.exits.settleStaleRow('s1', 'orphaned');
-    expect(t.orphanOne).toHaveBeenCalledWith('s1', 1000);
+    expect(t.standbyOne).toHaveBeenCalledWith('s1', 1000);
     expect(t.calls).toEqual(['mutation']);
   });
 

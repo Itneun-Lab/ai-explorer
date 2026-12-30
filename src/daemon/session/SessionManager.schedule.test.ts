@@ -161,12 +161,12 @@ describe('the user’s keys', () => {
     expect(h.sm.lastKeyedAt(id)).toBe(keyed);
     expect(h.sm.inputGeneration(id)).toBe(2);
     expect(h.sm.hasDraft(id)).toBe(false);
-    // 대기 전환 keeps its own "last typed" as before (terminal replies count there).
+    // 유휴 탭 자동 종료 keeps its own "last typed" as before (terminal replies count there).
     expect(h.sm.lastTypedAt(id)).toBe(Date.now());
     h.close();
   });
 
-  it('tells onUserKey of the user’s keys only (확인 후 drops the 대기 offer)', () => {
+  it('tells onUserKey of the user’s keys only (확인 후 drops the offer to close)', () => {
     const h = harness();
     const { id } = restingClaude(h);
     const told: string[] = [];
@@ -458,7 +458,7 @@ describe('deliverPrompt', () => {
     h.close();
   });
 
-  it('the Enter counts as typing for 대기, until the CLI shows it working', async () => {
+  it('the Enter counts as typing for 유휴 탭 자동 종료, until the CLI shows it working', async () => {
     const h = harness();
     const { id } = ready(h);
     const start = Date.now();
@@ -466,7 +466,7 @@ describe('deliverPrompt', () => {
     expect(h.sm.lastTypedAt(id)).toBeNull(); // the paste itself is not typing
     await vi.advanceTimersByTimeAsync(2000);
     expect(await done).toBe('sent');
-    // The prompt went in but the title may still say done: no 대기 now.
+    // The prompt went in but the title may still say done: not closed now.
     const typed = h.sm.lastTypedAt(id);
     expect(typed).not.toBeNull();
     expect(typed!).toBeGreaterThan(start);

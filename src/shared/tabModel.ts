@@ -21,8 +21,26 @@ export const FIXED_EFFORTS: Readonly<Record<'claude' | 'agy', readonly string[]>
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
   agy: ['none', 'low', 'medium', 'high', 'xhigh', 'max'],
 };
-/** claude has no list command; these aliases always name its latest models. */
+/** claude has no list command, so its list is text here. The aliases always
+ *  name its latest models. */
 export const CLAUDE_MODEL_ALIASES = ['fable', 'opus', 'sonnet', 'haiku'] as const;
+/** Full names, to stay on one version: the models Anthropic lists as active
+ *  that Claude Code 2.1.358 also knows (2026-12-29, newest first in each
+ *  family). A newer one works through its alias, or typed into the window. */
+export const CLAUDE_MODEL_VERSIONS = [
+  'claude-fable-5-2', 'claude-fable-5-1', 'claude-fable-5',
+  'claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6',
+  'claude-sonnet-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6',
+  'claude-haiku-5-5', 'claude-haiku-4-5',
+] as const;
+
+/** What the window shows next to a claude name: `Opus 5.5`, `최신 Opus`. */
+export function claudeModelLabel(id: string): string {
+  const m = /^(?:claude-)?([a-z]+)(?:-(\d+)(?:-(\d+))?)?$/.exec(id);
+  if (!m) return id;
+  const family = m[1]!.charAt(0).toUpperCase() + m[1]!.slice(1);
+  return m[2] ? `${family} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : `최신 ${family}`;
+}
 
 export const isModelTool = (t: string): t is ModelTool => (MODEL_TOOLS as readonly string[]).includes(t);
 export const isValidModel = (m: string): boolean => MODEL_RE.test(m);

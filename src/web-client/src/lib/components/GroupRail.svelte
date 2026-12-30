@@ -15,7 +15,7 @@
   import { groupHex } from '../groups/groupColors';
   import { getInstance } from '../terminal/instanceRegistry';
   import { TOOL_COLORS, TOOL_LABELS } from '../constants';
-  import { isStandby, type SessionRow } from '../api/types';
+  import { isClosed, type SessionRow } from '../api/types';
   import { standbyFocus } from '../stores/standbyFocus.svelte';
   import { tabInfoStore } from '../stores/tabInfoStore.svelte';
   import { tabTooltip } from '../tabInfoText';
@@ -142,7 +142,7 @@
         a.blur();
         const sid = groupsStore.focusedSid();
         if (sid) getInstance(sid)?.focus();
-        else standbyFocus.request(); // a 대기 slot takes it, if that is what's focused
+        else standbyFocus.request(); // a closed tab's slot takes it, if that is what's focused
       }
     }, delay);
   }
@@ -347,13 +347,12 @@
                        ondragend={() => groupDrag.end()}
                        ondragover={(e) => onRowOver(e, target)} ondragleave={(e) => groupDrag.leave(e)}
                        ondrop={(e) => onRowDrop(e, target)}
-                       onclick={() => { groupsStore.show({ kind: 'group', id: g.id }, i); if (isStandby(s)) standbyFocus.request(); }}
+                       onclick={() => { groupsStore.show({ kind: 'group', id: g.id }, i); if (isClosed(s)) standbyFocus.request(); }}
                        onkeydown={(e) => { if (e.key === 'Enter') groupsStore.show({ kind: 'group', id: g.id }, i); }}
                        oncontextmenu={(e) => tabMenu(e, s)}>
                     <span class="mark">{SLOT_MARKS[i]}</span>
                     <span class="bar" style:background={TOOL_COLORS[s.tool]}></span>
-                    <span class="tname" class:faded={s.status === 'orphaned' && !isStandby(s)}>{label(s)}</span>
-                    {#if isStandby(s)}<span class="standby" title="대기 중 · 키를 누르면 같은 대화로 이어서 시작">대기</span>{/if}
+                    <span class="tname" class:faded={isClosed(s)}>{label(s)}</span>
                     <WorkMark sid={s.id} color={TOOL_COLORS[s.tool]} />
                     <ScheduleMark sid={s.id} />
                     {#if hasAct(s.id)}<span class="act"></span>{/if}
@@ -388,12 +387,11 @@
                  draggable="true"
                  ondragstart={(e) => groupDrag.start(e, { kind: 'tab', sid: s.id }, label(s))}
                  ondragend={() => groupDrag.end()}
-                 onclick={() => { groupsStore.show({ kind: 'tab', id: s.id }); if (isStandby(s)) standbyFocus.request(); }}
+                 onclick={() => { groupsStore.show({ kind: 'tab', id: s.id }); if (isClosed(s)) standbyFocus.request(); }}
                  onkeydown={(e) => { if (e.key === 'Enter') groupsStore.show({ kind: 'tab', id: s.id }); }}
                  oncontextmenu={(e) => tabMenu(e, s)}>
               <span class="bar" style:background={TOOL_COLORS[s.tool]}></span>
-              <span class="tname" class:faded={s.status === 'orphaned' && !isStandby(s)}>{label(s)}</span>
-              {#if isStandby(s)}<span class="standby" title="대기 중 · 키를 누르면 같은 대화로 이어서 시작">대기</span>{/if}
+              <span class="tname" class:faded={isClosed(s)}>{label(s)}</span>
               <WorkMark sid={s.id} color={TOOL_COLORS[s.tool]} />
               <ScheduleMark sid={s.id} />
               {#if !isTabShown(s) && hasAct(s.id)}<span class="act"></span>{/if}
@@ -524,10 +522,6 @@
   .bar { width: 3px; height: 12px; border-radius: 2px; flex-shrink: 0; }
   .tname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tname.faded { color: #777; }
-  .standby {
-    flex-shrink: 0; padding: 0 4px; border-radius: 3px; font-size: 0.66rem; line-height: 14px;
-    color: #8fb3e8; background: rgba(64, 128, 255, 0.14);
-  }
   .act { width: 6px; height: 6px; border-radius: 50%; background: #4fc1ff; flex-shrink: 0; }
 
   .ungrouped { margin-top: 12px; border-radius: 5px; padding-bottom: 2px; }

@@ -73,7 +73,7 @@ export interface ServerDeps {
   schedules?: ScheduleService;
   /** Settings › 원격 웹 (/api/remote). Tests can omit (no /api/remote then). */
   remoteWeb?: RemoteRoutesApi;
-  /** 대기 전환 방식 확인 후: the card's /api/standby-offers routes. Tests can omit (no routes then). */
+  /** 세션 닫는 방식 확인 후: the card's /api/standby-offers routes. Tests can omit (no routes then). */
   standbyOffers?: StandbyOffersApi;
   /** The CLI's title of a conversation, for GET /api/sessions/:id/info.
    *  Tests inject one; production reads the CLIs' own files. */

@@ -25,7 +25,7 @@
   import { getInstance } from '../terminal/instanceRegistry';
   import { leaveStoppedActive, renameTab, RESTART_TAB_LABEL, togglePin } from '../tabActions';
   import { menuBelowButton } from '../tabMenu';
-  import { isStandby, type Tool, type HistoryEntry, type SessionRow } from '../api/types';
+  import { isClosed, type Tool, type HistoryEntry, type SessionRow } from '../api/types';
   import { modelBadge, type TabModel } from '../../../../shared/tabModel';
   import { modelFields, NO_MODEL_CHOICE } from '../modelChoice';
   import { decideTwin, twinName } from '../twinTab';
@@ -189,7 +189,7 @@
       // Lives in another pane — switch there rather than moving it.
       const target = s.paneId as PaneId;
       layoutStore.setFocused(target);
-      if (s.status === 'orphaned' && !isStandby(s)) {
+      if (isClosed(s)) {
         try {
           const newId = await sessionsStore.acceptRestore(s.id, paneDimensions(), { yoloMode: settingsStore.yoloMode });
           layoutStore.setActive(target, newId);
@@ -270,24 +270,19 @@
   let restoringIds = $state<Set<string>>(new Set());
 
   /** The tab menu was closed with Esc: the keyboard goes back from the tab
-   *  to what this pane shows (its terminal, or the 대기 screen). */
+   *  to what this pane shows (its terminal, or the closed tab's screen). */
   function keyboardToTerminal(): void {
     const a = document.activeElement as HTMLElement | null;
     if (a && tabsEl?.closest('.pane')?.contains(a) && !a.matches('input, textarea')) a.blur();
     const s = activeSid ? sessionsStore.sessions.find((x) => x.id === activeSid) : undefined;
     if (!s) return;
     if (s.status === 'running') getInstance(s.id)?.focus();
-    else if (isStandby(s)) standbyFocus.request();
+    else if (isClosed(s)) standbyFocus.request();
   }
 
   async function activateOrRestore(s: SessionRow): Promise<void> {
-    // A 대기 tab is only shown: the pane offers "키를 누르면 이어서 시작"
-    // (Pane.svelte), so a look at it doesn't start the CLI.
-    if (s.status !== 'orphaned' || isStandby(s)) {
+    if (!isClosed(s)) {
       layoutStore.setActive(paneId, s.id);
-      // Clicked again while already shown: the click put the keyboard on
-      // the tab itself; give it back to the 대기 screen.
-      if (isStandby(s)) standbyFocus.request();
       return;
     }
     if (restoringIds.has(s.id)) return; // already in-flight
@@ -425,8 +420,7 @@
       badge={modelBadge(s)}
       active={s.id === activeSid}
       dragging={draggingId === s.id}
-      orphaned={s.status === 'orphaned' && !isStandby(s)}
-      standby={isStandby(s)}
+      orphaned={isClosed(s)}
       loading={restoringIds.has(s.id)}
       activity={!workStateStore.tracked(s.id) && activityStore.has(s.id)}
       workSid={s.id}

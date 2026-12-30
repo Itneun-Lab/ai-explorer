@@ -84,7 +84,7 @@ export class PromptDelivery {
     if (enterLog) host.events.emit(id, host.events.record(id, enterLog, { ts: host.now(), kind: 'input', payload: { data: '\r' } }));
     host.pty.write(tab.ptyId, '\r');
     host.composer.setDraft(id, 0);
-    // For 대기 only (not the user's last key): the prompt is in, but the
+    // For 유휴 탭 자동 종료 only (not the user's last key): the prompt is in, but the
     // title may still say done until the CLI shows it working.
     host.composer.markTyped(id);
     return 'sent';

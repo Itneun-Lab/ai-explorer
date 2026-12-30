@@ -118,7 +118,7 @@ describe('ConversationTracker — claude', () => {
     expect(changed).toEqual(['t1']);
   });
 
-  it('a record a closed or 대기 tab holds is not taken (it may be a claude outside the app)', async () => {
+  it('a record a closed tab holds is not taken (it may be a claude outside the app)', async () => {
     tab('t1', 'claude', null);
     tab('old', 'claude', B, 'orphaned');
     claudeRecord(B, DURING);

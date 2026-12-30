@@ -88,8 +88,9 @@ export class MetadataStore {
     if (!cols.has('log_root')) db.exec(`ALTER TABLE sessions ADD COLUMN log_root TEXT`);
     if (!cols.has('group_id')) db.exec(`ALTER TABLE sessions ADD COLUMN group_id TEXT`);
     if (!cols.has('group_slot')) db.exec(`ALTER TABLE sessions ADD COLUMN group_slot INTEGER`);
-    // 대기 탭: an orphaned row the app put to rest (stamp), not one the user
-    // closed (null). Older versions ignore it and show the tab as closed.
+    // When the session was closed on purpose (세션 닫기, 유휴 탭 자동 종료): app
+    // start leaves such a tab closed. Up to v3.5.85 only the app's own closing
+    // was stamped (then shown as "대기"), so older rows the user closed are null.
     if (!cols.has('standby_at')) db.exec(`ALTER TABLE sessions ADD COLUMN standby_at INTEGER`);
     // Tab-bar order. Until v3.5.55 the bar followed the list order (running
     // first, then most recently seen), so it changed on every restart.
@@ -234,7 +235,7 @@ export class MetadataStore {
   }
 
   /**
-   * Idle-suspend transition: move a single *running* session to 'orphaned'
+   * Closed, but to come back (다시 시작 between its two CLIs): move a single *running* session to 'orphaned'
    * and stamp closed_at. Sibling of discardOrphan/closeSession but for the
    * running→orphaned direction. No-op (returns false) if the row isn't
    * currently running — e.g. a natural PTY exit already moved it to 'exited'.
@@ -254,8 +255,8 @@ export class MetadataStore {
       .run(cliSessionId, id);
   }
 
-  /** 대기 전환: like {@link orphanOne}, but marks the row as put to rest by
-   *  the app so it keeps its tab look and isn't woken at the next start. */
+  /** 세션 닫기 (the user's, or 유휴 탭 자동 종료): like {@link orphanOne}, and
+   *  stamped so the next app start leaves it closed. */
   standbyOne(id: string, at: number): boolean {
     const info = this.db.prepare(`
       UPDATE sessions SET status = 'orphaned', closed_at = ?, standby_at = ?

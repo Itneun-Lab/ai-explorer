@@ -67,10 +67,19 @@ class LayoutStore {
     return this.activeByPane[paneId] ?? null;
   }
 
+  /** The pane in use: the focused one, else the first with an active tab,
+   *  else the first. */
+  currentPane(): PaneId | null {
+    const panes = this.panes();
+    const focused = this.focusedPaneId;
+    if (focused && panes.includes(focused)) return focused;
+    return panes.find((p) => this.getActive(p)) ?? panes[0] ?? null;
+  }
+
   /** Which tab to activate after `closingSid` is closed in `paneId`. Prefers
    *  the most-recently-used tab that's still alive AND running — a running
-   *  tab shows its live screen, whereas an orphaned (suspended) tab would
-   *  render blank until clicked to restore (the "검은 화면" symptom). Falls
+   *  tab shows its live screen, whereas a closed one has only its
+   *  last screen (ClosedScreen). Falls
    *  back to the MRU tab `canShow` accepts, then any remaining running tab,
    *  then any remaining tab `canShow` accepts, then null. Without `canShow`
    *  every tab is accepted. */

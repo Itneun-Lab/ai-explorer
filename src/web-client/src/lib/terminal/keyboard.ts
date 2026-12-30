@@ -1,6 +1,6 @@
 /**
  * The keyboard is in a text field, a dialog, a menu or a list, so a terminal
- * (or a 대기 screen) that appears must not take it. A terminal's own input box
+ * (or a closed tab's screen) that appears must not take it. A terminal's own input box
  * doesn't count: moving to another tab takes the keyboard from it.
  */
 export function typingElsewhere(): boolean {

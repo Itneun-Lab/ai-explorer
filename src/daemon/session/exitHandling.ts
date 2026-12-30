@@ -9,7 +9,7 @@ const EXIT_RETRIES = 5;
 
 /** What ExitHandling needs of the SessionManager. */
 export interface ExitHandlingHost {
-  store: Pick<MetadataStore, 'getSession' | 'closeSession' | 'orphanOne'>;
+  store: Pick<MetadataStore, 'getSession' | 'closeSession' | 'standbyOne'>;
   now: Clock;
   /** The session a live PTY belongs to; undefined once it was removed (kill()
    *  removes the mapping before the PTY's exit can fire). */
@@ -93,7 +93,7 @@ export class ExitHandling {
       this.recordExit(id, pending?.code ?? 0, at);
     } else {
       try {
-        this.host.store.orphanOne(id, at);
+        this.host.store.standbyOne(id, at);
         this.unrecordedExits.delete(id);
       } catch (err) {
         console.error(`[SessionManager] sid=${id} could not be marked restorable: ${(err as Error).message}`);

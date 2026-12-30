@@ -12,7 +12,7 @@ export interface ConversationPlan {
 }
 
 /**
- * The conversation a claude or codex tab starts on (대기 전환), by the
+ * The conversation a claude or codex tab starts on (유휴 탭 자동 종료), by the
  * CLI's own id, so a restart can't land in another tab's conversation:
  *  - restart with an id (conversationId): codex `resume U`; claude
  *    `--resume U`, or `--session-id U` when claude surely has no record of

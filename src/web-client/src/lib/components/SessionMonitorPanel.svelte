@@ -1,14 +1,17 @@
 <script lang="ts">
   import { onDestroy, onMount, tick } from 'svelte';
   import { HttpClient } from '../api/httpClient';
-  import type { ResourceSnapshot, SessionResources, SessionRow } from '../api/types';
+  import { keepsConversation, type ResourceSnapshot, type SessionResources, type SessionRow } from '../api/types';
   import { TOOL_COLORS, TOOL_LABELS } from '../constants';
   import { sessionsStore } from '../stores/sessionsStore.svelte';
+  import { groupsStore } from '../stores/groupsStore.svelte';
+  import { settingsStore } from '../stores/settingsStore.svelte';
+  import { locate } from '../groups/groupModel';
   import { standbyFocus } from '../stores/standbyFocus.svelte';
   import { toastStore } from '../stores/toastStore.svelte';
-  import { closeTab, discardTab, focusTab, HANDOFF_HINT, standbyTabs, suspendTab, wantsHandoffHint } from '../tabActions';
+  import { closeTab, discardTab, closedSessions, focusTab, HANDOFF_HINT, suspendTab, wantsHandoffHint } from '../tabActions';
   import { workStateStore } from '../stores/workStateStore.svelte';
-  import { formatDuration } from '../workDone';
+  import { folderName, formatDuration } from '../workDone';
   import ContextMenu from './ContextMenu.svelte';
   import ConfirmModal from './ConfirmModal.svelte';
 
@@ -21,10 +24,11 @@
 
   let snap = $state<ResourceSnapshot | null>(null);
   let loadError = $state<string | null>(null);
-  /** Tabs the app put to rest (대기), listed under the running ones: they
-   *  were in use, so they belong here, but have no process — their memory is
-   *  already free. Read from the tab list, not the poll. */
-  const standby = $derived(standbyTabs(sessionsStore.sessions));
+  /** Closed tabs, listed under the running ones: no process, their memory is
+   *  already free. Read from the tab list, not the poll. 세로탭 그룹: not
+   *  those of a closed group (최근 그룹 열기 brings them back with it). */
+  const closed = $derived(closedSessions(sessionsStore.sessions)
+    .filter((s) => settingsStore.screenStyle !== 'groups' || locate(groupsStore.arrangement, s.id) !== null));
   let now = $state(Date.now());
   /** Row order. Kept stable between polls so a row never moves under the
    *  pointer; re-sorted by memory only on open and on 정렬. */
@@ -34,7 +38,7 @@
    *  single line otherwise, so a long list stays readable. */
   let detailSid = $state<string | null>(null);
   let ctx = $state<{ sid: string; x: number; y: number } | null>(null);
-  /** 'discard': 탭 닫기 on a 대기 tab (nothing runs, the tab just goes). */
+  /** 'discard': 탭 닫기 on a closed tab (nothing runs, the tab just goes). */
   let confirm = $state<{ kind: 'suspend' | 'close' | 'discard'; sid: string } | null>(null);
   let panelEl = $state<HTMLElement | null>(null);
 
@@ -96,10 +100,6 @@
     return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
   }
 
-  function folderName(path: string): string {
-    const parts = path.replace(/[\\/]+$/, '').split(/[\\/]/);
-    return parts[parts.length - 1] || path;
-  }
   const labelOf = (s: SessionRow): string => s.tabLabel ?? folderName(s.cwd);
 
   const WHEN_TIP = 'Claude·Codex 탭은 CLI가 알려 주는 작업 상태(작업 중 · 확인 필요 · 완료)를, 다른 탭은 마지막으로 작업 출력을 낸 때를 보여 줍니다(앱을 연 뒤로 없으면 —).';
@@ -192,17 +192,17 @@
       return;
     }
     onClose();
-    // A 대기 tab wakes on the next key — once the panel (a dialog, which
+    // A closed tab reopens on the next key — once the panel (a dialog, which
     // keeps the keyboard from it) is gone.
-    if (standbyOf(s.id)) void tick().then(() => standbyFocus.request());
+    if (closedOf(s.id)) void tick().then(() => standbyFocus.request());
   }
 
-  function standbyOf(sid: string): SessionRow | null {
-    return standby.find((s) => s.id === sid) ?? null;
+  function closedOf(sid: string): SessionRow | null {
+    return closed.find((s) => s.id === sid) ?? null;
   }
 
-  /** "40분 전" from when the tab went to rest. */
-  const restAgo = (s: SessionRow): string => relAgo(s.standbyAt ?? now);
+  /** "40분 전" from when the session was closed. */
+  const closedAgo = (s: SessionRow): string => relAgo(s.standbyAt ?? s.closedAt ?? now);
 
   /** Room the 4-item menu needs; the panel hugs the window's right edge, so
    *  a right-click on the memory column would otherwise open it off-screen. */
@@ -219,11 +219,11 @@
     };
   }
 
-  // A 대기 tab has no session to close: only its tab.
+  // A closed tab has no session to close: only its tab.
   const ctxItems = $derived([
     { label: ctx && detailSid === ctx.sid ? '세부정보 닫기' : '세부정보 보기', action: 'detail' },
     { label: '탭으로 이동', action: 'focus' },
-    ...(ctx && standbyOf(ctx.sid) ? [] : [{ label: '세션 닫기', action: 'suspend' }]),
+    ...(ctx && closedOf(ctx.sid) ? [] : [{ label: '세션 닫기', action: 'suspend' }]),
     { label: '탭 닫기', action: 'close', danger: true },
   ]);
 
@@ -232,7 +232,7 @@
   }
 
   function onCtxSelect(action: string): void {
-    const rest = ctx ? standbyOf(ctx.sid) : null;
+    const rest = ctx ? closedOf(ctx.sid) : null;
     if (rest) {
       if (action === 'detail') void toggleDetail(rest.id);
       else if (action === 'focus') goTo(rest);
@@ -277,7 +277,7 @@
   }
 
   const confirmRow = $derived(confirm && confirm.kind !== 'discard' ? rowOf(confirm.sid) : null);
-  const confirmRest = $derived(confirm?.kind === 'discard' ? standbyOf(confirm.sid) : null);
+  const confirmRest = $derived(confirm?.kind === 'discard' ? closedOf(confirm.sid) : null);
 
   function acceptConfirm(): void {
     // Read them before clearing: they derive from `confirm`.
@@ -289,7 +289,7 @@
     else if (kind && kind !== 'discard' && row) void run(kind, row);
   }
 
-  const listed = (sid: string): boolean => rows.some((r) => r.s.id === sid) || standbyOf(sid) !== null;
+  const listed = (sid: string): boolean => rows.some((r) => r.s.id === sid) || closedOf(sid) !== null;
 
   // The row vanished (tab closed or woken elsewhere): drop its stale menu /
   // dialog / details.
@@ -400,18 +400,18 @@
     </ul>
   {/if}
 
-  {#if standby.length > 0}
-    <div class="section" title="한동안 쓰지 않아 앱이 쉬게 한 탭입니다. 탭에서 키를 누르면 같은 대화로 이어서 시작합니다.">
-      대기 중 {standby.length} · 메모리 해제됨
+  {#if closed.length > 0}
+    <div class="section" title="세션 닫기나 유휴 탭 자동 종료로 닫힌 탭입니다. 다시 열면 같은 대화로 이어집니다.">
+      세션 닫힘 {closed.length} · 메모리 해제됨
     </div>
     <ul class="list">
-      {#each standby as s (s.id)}
+      {#each closed as s (s.id)}
         {@const open = detailSid === s.id}
         <li>
           <div
             class="row rest" class:open class:selected={ctx?.sid === s.id || confirm?.sid === s.id}
             role="button" tabindex="0" aria-expanded={open}
-            title={`${s.cwd}\n두 번 클릭: 탭으로 이동(키를 누르면 이어서 시작) · 우클릭: 세부정보·탭 닫기`}
+            title={`${s.cwd}\n두 번 클릭: 탭으로 이동(키를 누르면 다시 엶) · 우클릭: 세부정보·탭 닫기`}
             ondblclick={() => goTo(s)}
             oncontextmenu={(e) => openMenu(e, s.id)}
             onkeydown={(e) => { if (e.key === 'Enter') void toggleDetail(s.id); }}
@@ -419,13 +419,13 @@
             <span class="dot hollow" style:border-color={TOOL_COLORS[s.tool]}></span>
             <span class="tool">{TOOL_LABELS[s.tool]}</span>
             <span class="label">{labelOf(s)}</span>
-            <span class="when" title="대기에 들어간 때">대기·{restAgo(s)}</span>
-            <span class="mem freed" title="대기 중에는 프로세스가 없습니다">—</span>
+            <span class="when" title="세션을 닫은 때">닫힘·{closedAgo(s)}</span>
+            <span class="mem freed" title="닫힌 세션에는 프로세스가 없습니다">—</span>
           </div>
           {#if open}
             <div class="detail">
               <div class="kv"><span class="k">경로</span><span class="v path" title={s.cwd}>{s.cwd}</span></div>
-              <div class="kv"><span class="k">상태</span><span class="v">{restAgo(s)} 대기에 들어감 · 키를 누르면 같은 대화로 이어서 시작</span></div>
+              <div class="kv"><span class="k">상태</span><span class="v">{closedAgo(s)} 닫힘{keepsConversation(s) ? ' · 다시 열면 같은 대화로 이어짐' : ''}</span></div>
               <div class="kv"><span class="k">메모리</span><span class="v">해제됨 · 실행 중인 프로세스 없음</span></div>
             </div>
           {/if}
@@ -437,8 +437,8 @@
 
   <p class="hint">
     {#if snap && !snap.exact}메모리는 작업 집합 기준{:else}메모리는 작업 관리자 '메모리' 기준{/if}이며 하위 프로세스(MCP 서버·셸 등)를 포함합니다.
-    우클릭 › <strong>세션 닫기</strong>는 메모리를 돌려받고 탭은 남겨 둡니다(탭을 누르면 대화를 이어서 시작).
-    {#if standby.length > 0}<strong>대기 중</strong>인 탭은 두 번 클릭해 탭으로 가서 키를 누르면 이어서 시작합니다.{/if}
+    우클릭 › <strong>세션 닫기</strong>는 메모리를 돌려받고 탭은 남겨 둡니다(다시 열면 대화를 이어서 시작).
+    {#if closed.length > 0}닫힌 탭은 두 번 클릭해 탭으로 가서 키를 누르면 다시 열립니다.{/if}
   </p>
 </div>
 
@@ -466,7 +466,7 @@
   {@const s = confirmRest}
   <ConfirmModal
     title="탭 닫기"
-    message={`'${labelOf(s)}'(${s.cwd}) 탭을 닫으시겠습니까? 대기 중이라 실행 중인 작업은 없습니다. 탭이 목록에서 사라집니다.`}
+    message={`'${labelOf(s)}'(${s.cwd}) 탭을 닫으시겠습니까? 세션이 닫혀 있어 실행 중인 작업은 없습니다. 탭이 목록에서 사라집니다.`}
     confirmLabel="닫기"
     cancelLabel="취소"
     onConfirm={acceptConfirm}

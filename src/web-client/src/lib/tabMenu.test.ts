@@ -8,19 +8,19 @@ const labels = (t: TabMenuTab, v: TabMenuVariant, inGroup = false): string[] => 
 
 describe('tabMenuItems — 가로탭 (pane)', () => {
   it('a running AI CLI tab: folder, path, name, note, info, model, pin, 세션 닫기, 탭 닫기', () => {
-    expect(labels(tab(), 'pane')).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '고정', '세션 닫기', '탭 닫기']);
+    expect(labels(tab(), 'pane')).toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '이 CLI 기본모델 변경…', '고정', '세션 닫기', '탭 닫기']);
   });
 
   it('a note changes the note item, a pin the pin item', () => {
     expect(labels(tab({ tabNote: 'x', pinnedAt: 3 }), 'pane'))
-      .toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 보기·고치기…', '정보 보기…', '모델 바꾸기…', '고정 해제', '세션 닫기', '탭 닫기']);
+      .toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 보기·고치기…', '정보 보기…', '이 CLI 기본모델 변경…', '고정 해제', '세션 닫기', '탭 닫기']);
     expect(tabMenuItems(tab({ pinnedAt: 3 }), 'pane').map((i) => i.action)).toContain('unpin');
     expect(tabMenuItems(tab(), 'pane').map((i) => i.action)).toContain('pin');
   });
 
-  it('a tab with no process (closed or 대기) has no 세션 닫기', () => {
+  it('a tab with no process (closed) has no 세션 닫기', () => {
     expect(labels(tab({ status: 'orphaned' }), 'pane'))
-      .toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '고정', '탭 닫기']);
+      .toEqual(['폴더 열기', '경로 복사', '이름 변경', '메모 쓰기…', '정보 보기…', '이 CLI 기본모델 변경…', '고정', '탭 닫기']);
     expect(labels(tab({ status: 'exited' }), 'pane')).not.toContain('세션 닫기');
   });
 
@@ -33,7 +33,7 @@ describe('tabMenuItems — 가로탭 (pane)', () => {
 describe('tabMenuItems — 세로탭 (group)', () => {
   it('a running AI CLI tab in a group: name, note, info, model, folder, path, move, take out, restart, 세션 닫기, 탭 닫기', () => {
     expect(labels(tab(), 'group', true)).toEqual([
-      '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기',
+      '이름 변경', '메모 쓰기…', '정보 보기…', '이 CLI 기본모델 변경…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기',
       '탭 다시 시작', '세션 닫기', '탭 닫기',
     ]);
   });
@@ -41,13 +41,13 @@ describe('tabMenuItems — 세로탭 (group)', () => {
   it('a tab outside every group cannot be taken out of one', () => {
     expect(labels(tab(), 'group', false)).not.toContain('그룹에서 빼기');
     expect(labels(tab(), 'group')).toEqual([
-      '이름 변경', '메모 쓰기…', '정보 보기…', '모델 바꾸기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '탭 다시 시작', '세션 닫기', '탭 닫기',
+      '이름 변경', '메모 쓰기…', '정보 보기…', '이 CLI 기본모델 변경…', '폴더 열기', '경로 복사', '그룹으로 이동…', '탭 다시 시작', '세션 닫기', '탭 닫기',
     ]);
   });
 
   it('a tab with no process has neither 탭 다시 시작 nor 세션 닫기; a note changes the note item', () => {
     expect(labels(tab({ status: 'orphaned', tabNote: 'x' }), 'group', true)).toEqual([
-      '이름 변경', '메모 보기·고치기…', '정보 보기…', '모델 바꾸기…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기', '탭 닫기',
+      '이름 변경', '메모 보기·고치기…', '정보 보기…', '이 CLI 기본모델 변경…', '폴더 열기', '경로 복사', '그룹으로 이동…', '그룹에서 빼기', '탭 닫기',
     ]);
   });
 
@@ -58,14 +58,14 @@ describe('tabMenuItems — 세로탭 (group)', () => {
   });
 });
 
-describe('tabMenuItems — 모델 바꾸기…', () => {
+describe('tabMenuItems — 이 CLI 기본모델 변경…', () => {
   const hasModel = (t: TabMenuTab, v: TabMenuVariant): boolean => tabMenuItems(t, v).some((i) => i.action === 'model');
 
   it('is on the four AI CLI tabs, in both screens, right after 정보 보기…', () => {
     for (const v of ['pane', 'group'] as const) {
       for (const tool of ['claude', 'codex', 'agy', 'opencode'] as const) expect(hasModel(tab({ tool }), v), `${v} ${tool}`).toBe(true);
       const l = labels(tab(), v);
-      expect(l[l.indexOf('정보 보기…') + 1]).toBe('모델 바꾸기…');
+      expect(l[l.indexOf('정보 보기…') + 1]).toBe('이 CLI 기본모델 변경…');
     }
   });
 

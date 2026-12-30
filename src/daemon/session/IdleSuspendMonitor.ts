@@ -13,7 +13,7 @@ export interface IdleSuspendConfig {
 
 export interface IdleSuspendMonitorDeps {
   store: MetadataStore;
-  sm: Pick<SessionManager, 'suspend' | 'standby' | 'workInfo' | 'everWorked' | 'extraProcesses'
+  sm: Pick<SessionManager, 'suspend' | 'workInfo' | 'everWorked' | 'extraProcesses'
     | 'conversationOf' | 'lastTypedAt' | 'hasDraft' | 'cliState' | 'shellUsers'>;
   now: Clock;
   /** Read live config each tick so Settings changes apply without a restart. */
@@ -28,15 +28,15 @@ export interface IdleSuspendMonitorDeps {
    *  per pane, but those are not on screen: only isVisible counts. Absent =
    *  true. */
   panesShown?: () => boolean;
-  /** A tab on screen may go to 대기 too (read each tick): 보고 있는 탭도 대기
+  /** A tab on screen may be closed too (read each tick): 보고 있는 탭도 닫기
    *  (config.idleSuspendVisible === true — chosen in 설정 or by accepting its
    *  notice). Absent or false = tabs on screen are left alone, as before. */
   visibleStandby?: () => boolean;
   /** Tabs marked "출력 없이 백그라운드에서 실행 중" (BackgroundMonitor): never
    *  ended, whatever rule the tab otherwise follows. */
   inBackground?: (id: string) => boolean;
-  /** 대기 전환 방식 확인 후 (config.idleSuspendMode === 'confirm', read each
-   *  tick): a claude/codex tab that would go to 대기 is offered instead
+  /** 세션 닫는 방식 확인 후 (config.idleSuspendMode === 'confirm', read each
+   *  tick): a claude/codex tab that would be closed is offered instead
    *  (offers / onOffers) and goes only when the user accepts it (accept).
    *  Absent or false = 자동, as before. The other tabs' rule is unchanged. */
   confirmFirst?: () => boolean;
@@ -46,10 +46,10 @@ export interface IdleSuspendMonitorDeps {
  * Periodically ends idle tabs to reclaim memory.
  *
  * claude and codex tabs a reopen would start on their own conversation by id
- * (SessionManager.conversationOf) go to 대기 (standby): ended like a
- * suspend, then reopened on that same conversation when the user comes back
- * (SessionManager.standby). This holds for a tab on screen too (user
- * decision 2026-12-09) when 보고 있는 탭도 대기 is chosen (visibleStandby): it shows its
+ * (SessionManager.conversationOf) are closed (SessionManager.suspend) by the
+ * rest rule here, and reopen on that same conversation when the user comes
+ * back. This holds for a tab on screen too (user
+ * decision 2026-12-09) when 보고 있는 탭도 닫기 is chosen (visibleStandby): it shows its
  * last screen and the next key reopens it. Never with something typed into
  * it in the last `minutes` or a probable draft (hasDraft — also set while a
  * schedule pastes), and only when
@@ -74,8 +74,8 @@ export interface IdleSuspendMonitorDeps {
  * claude's background agents, a server the CLI left, agy's running
  * commands) is left alone, so a tab showing the teal ring is never ended.
  *
- * 확인 후 (confirmFirst): the tabs the 대기 rule picks are offered instead of
- * put to rest. An offer lasts while the rule still holds — except the screen
+ * 확인 후 (confirmFirst): the tabs the rest rule picks are offered instead of
+ * closed. An offer lasts while the rule still holds — except the screen
  * rule, which only decides the first offer, since 보기 brings the tab on
  * screen — and goes when the user accepts it (checked once more then) or
  * dismisses it. A dismissed tab is offered again only after it works and
@@ -90,7 +90,7 @@ export class IdleSuspendMonitor {
 
   constructor(private readonly deps: IdleSuspendMonitorDeps) {}
 
-  /** The tabs offered for 대기 now. */
+  /** The tabs offered for closing now. */
   offers(): StandbyOffer[] {
     return [...this.offerMap.values()];
   }
@@ -101,14 +101,14 @@ export class IdleSuspendMonitor {
     return () => { this.offerListeners.delete(cb); };
   }
 
-  /** 대기 적용: put the tab to rest if it is still offered (the same offer,
-   *  when `since` is given; 확인 후 still on) and the 대기 rule still holds —
+  /** 세션 닫기: close the tab if it is still offered (the same offer,
+   *  when `since` is given; 확인 후 still on) and the rest rule still holds —
    *  whether it is on screen aside, the user asked. The offer goes either
    *  way; the next scan offers it again if it still qualifies. */
   accept(id: string, since?: number): StandbyAcceptResult {
     if (!this.current(id, since)) return { ok: false, reason: 'withdrawn' };
     const result = this.recheck(id);
-    if (result.ok) this.deps.sm.standby(id);
+    if (result.ok) this.deps.sm.suspend(id, 'idle');
     this.withdraw(id);
     return result;
   }
@@ -209,7 +209,7 @@ export class IdleSuspendMonitor {
     }
   }
 
-  /** One pass over the running tabs: ends tabs (자동), or collects the 대기
+  /** One pass over the running tabs: ends tabs (자동), or collects the
    *  offers into `offers` (확인 후). */
   private scan(
     running: SessionRow[], now: number, thresholdMs: number, confirm: boolean,
@@ -231,24 +231,24 @@ export class IdleSuspendMonitor {
         const settled = now - s.createdAt >= thresholdMs;
         const visible = (s.paneId !== null && activeByPane.get(s.paneId) === s.id)
           || this.deps.isVisible?.(s.id) === true;
-        // 대기, on screen too once the notice is answered: the tab keeps its
+        // The rest rule, on screen too once the notice is answered: the tab keeps its
         // place and last screen, and the next key reopens the conversation.
         if (this.deps.sm.conversationOf(s) !== null) {
           if (confirm) { this.offer(s, now, thresholdMs, quiet && settled, visible && !visibleStandby, offers); continue; }
           if (visible && !visibleStandby) continue;
-          if (this.restful(s, now, thresholdMs, quiet && settled)) this.deps.sm.standby(s.id);
+          if (this.restful(s, now, thresholdMs, quiet && settled)) this.deps.sm.suspend(s.id, 'idle');
           continue;
         }
         if (visible) continue; // the old rule never ends a tab on screen
-        if (quiet && settled) this.deps.sm.suspend(s.id);
+        if (quiet && settled) this.deps.sm.suspend(s.id, 'idle');
       } catch (err) {
         console.error(`[IdleSuspendMonitor] sid=${s.id} skipped:`, err);
       }
     }
   }
 
-  /** 확인 후: keep or add the tab's offer while the 대기 rule holds. The
-   *  screen rule (`hiddenOnly`: on screen, and 보고 있는 탭도 대기 is off)
+  /** 확인 후: keep or add the tab's offer while the rest rule holds. The
+   *  screen rule (`hiddenOnly`: on screen, and 보고 있는 탭도 닫기 is off)
    *  only stops a new offer — 보기 shows the tab, which must not withdraw it.
    *  A dismissed offer stays away until the work's `since` changes. */
   private offer(
@@ -263,12 +263,12 @@ export class IdleSuspendMonitor {
     offers.set(s.id, held?.since === since ? held : { id: s.id, since });
   }
 
-  /** A claude/codex tab with an id may go to 대기 now (see the class note). */
+  /** A claude/codex tab with an id may be closed now (see the class note). */
   private restful(s: SessionRow, now: number, thresholdMs: number, quietAndSettled: boolean): boolean {
     return this.unrest(s, now, thresholdMs, quietAndSettled) === null;
   }
 
-  /** Why the tab may not go to 대기 now, or null if it may. */
+  /** Why the tab may not be closed now, or null if it may. */
   private unrest(s: SessionRow, now: number, thresholdMs: number, quietAndSettled: boolean): StandbyRefusal | null {
     const info = this.deps.sm.workInfo(s.id);
     if (!info) return 'not-ready';

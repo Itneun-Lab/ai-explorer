@@ -73,7 +73,7 @@
   function runMessage(s: ScheduleView): string {
     const tab = s.target.label ? `‘${s.target.label}’ 탭` : '대상 탭';
     const reopen = s.target.state === 'cli-off' ? ' CLI가 꺼져 있어 같은 대화로 다시 시작합니다.'
-      : s.target.state === 'standby' || s.target.state === 'closed' ? ' 탭이 쉬고 있어 같은 대화로 다시 엽니다.'
+      : s.target.state === 'closed' ? ' 세션이 닫혀 있어 같은 대화로 다시 엽니다.'
       : s.target.state === 'gone' ? ' 대상 탭이 없어 실행되지 않을 수 있습니다.'
       : '';
     return `‘${s.name}’ 예약을 지금 실행할까요? ${tab}이 쉬고 있을 때 프롬프트를 넣습니다.${reopen} 예약 시각은 그대로입니다.`;

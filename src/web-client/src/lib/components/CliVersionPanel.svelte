@@ -75,7 +75,7 @@
     try {
       // 1. 종료(suspend) — orphan으로 남겨 대화를 보존한다.
       for (const s of saved) {
-        try { await sessionsStore.suspend(s.id); } catch { /* 이미 종료됐을 수 있음 */ }
+        try { await sessionsStore.suspend(s.id, true); } catch { /* 이미 종료됐을 수 있음 */ }
       }
       // 2. 업데이트 — 이제 바이너리가 잠기지 않아 성공한다.
       const version = await toolVersionsStore.update(tool, { force: true });
@@ -87,13 +87,13 @@
           const newId = await sessionsStore.acceptRestore(s.id, dims, { yoloMode: settingsStore.yoloMode });
           if (s.wasActive && s.paneId) layoutStore.setActive(s.paneId as PaneId, newId);
           restored++;
-        } catch { /* 실패한 탭은 페이드된 상태로 남아 클릭 복원 가능 */ }
+        } catch { /* 실패한 탭은 세션 닫힘으로 남아 다시 열 수 있음 */ }
       }
       toastStore.show(`${label} ${version ?? ''} 업데이트 완료 · 탭 ${restored}개 재시작`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       updateError = { ...updateError, [tool]: friendlyUpdateError(tool, msg) };
-      toastStore.show(`${label} 업데이트 실패 — 종료된 탭은 페이드 상태로 남아 클릭하면 복원됩니다`);
+      toastStore.show(`${label} 업데이트 실패 — 닫은 탭은 "세션 닫힘"으로 남아 있고, 다시 열 수 있습니다`);
     }
   }
 
@@ -203,7 +203,7 @@
 {/if}
 
 <!-- Dialogs go to <body>: inside Settings' overlay (z-index 40) they would sit
-     under the 대기 전환 offer card (44), as they didn't before the split. -->
+     under the 세션 닫기 제안 card (44), as they didn't before the split. -->
 <div class="dialog-host">
 <div {@attach toBody}>
 {#if confirmUpdateTool}

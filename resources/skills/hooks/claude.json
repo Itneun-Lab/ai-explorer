@@ -1,0 +1,17 @@
+{
+  "description": "AI Explorer handoff: point a new or cleared conversation at docs/handoff.md when the folder has one",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cmd",
+            "args": ["/d", "/c", "if exist docs\\handoff.md echo docs/handoff.md exists in this folder: notes and open tasks left by earlier sessions. Read all of it before your first task, then keep it as the ai-explorer:handoff skill says."]
+          }
+        ]
+      }
+    ]
+  }
+}

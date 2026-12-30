@@ -78,18 +78,18 @@ export function registerSettingsRoutes(f: FastifyInstance, deps: SettingsRoutesD
           isAutoUpdateEnabled(patch.autoUpdateCli) !== isAutoUpdateEnabled(deps.config.autoUpdateCli)) {
         patch.cliUpdateNoticeSeen = true;
       }
-      // Turning 유휴 탭 자동 종료 on yourself, under the 대기 rules shown
+      // Turning 유휴 탭 자동 종료 on yourself, under the rules shown
       // beside it, needs no notice that it changed.
       if (patch.idleSuspendEnabled === true && deps.config.idleSuspendEnabled !== true) {
         patch.standbyNoticeSeen = true;
         patch.standbyVisibleNoticeSeen = true;
-        // 보고 있는 탭도 대기 is the rule shown when it is turned on, unless
+        // 보고 있는 탭도 닫기 is the rule shown when it is turned on, unless
         // chosen otherwise now or before.
         if (patch.idleSuspendVisible === undefined && deps.config.idleSuspendVisible === undefined) {
           patch.idleSuspendVisible = true;
         }
       }
-      // Choosing 보고 있는 탭도 대기 either way is the answer the notice asks for.
+      // Choosing 보고 있는 탭도 닫기 either way is the answer the notice asks for.
       if (patch.idleSuspendVisible !== undefined) {
         patch.standbyNoticeSeen = true;
         patch.standbyVisibleNoticeSeen = true;

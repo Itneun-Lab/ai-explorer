@@ -73,12 +73,12 @@
   let localCursorBlink = $state<boolean>(settingsStore.cursorBlink);
   let localWorkDoneNotify = $state<boolean>(settingsStore.workDoneNotify);
   let localIdleSuspendEnabled = $state<boolean>(settingsStore.idleSuspendEnabled);
-  /** 보고 있는 탭도 대기: sent only when changed from what was shown, so an
+  /** 보고 있는 탭도 닫기: sent only when changed from what was shown, so an
    *  unrelated 적용 never answers its notice (as autoUpdateCli). */
   let shownIdleSuspendVisible = $state<boolean>(settingsStore.visibleStandbyShown);
   let localIdleSuspendVisible = $state<boolean>(settingsStore.visibleStandbyShown);
   let localIdleSuspendMinutes = $state<number>(Math.max(1, settingsStore.idleSuspendMinutes));
-  /** 대기 전환 방식: sent only when changed from what was shown. */
+  /** 세션 닫는 방식: sent only when changed from what was shown. */
   let shownIdleSuspendMode = $state<IdleSuspendMode>(settingsStore.idleSuspendMode);
   let localIdleSuspendMode = $state<IdleSuspendMode>(settingsStore.idleSuspendMode);
   let localLogRetentionDays = $state<number>(settingsStore.logRetentionDays);
@@ -205,7 +205,7 @@
       visible: localIdleSuspendVisible, shown: shownIdleSuspendVisible,
     });
     // Hidden while 유휴 탭 자동 종료 is off: a choice made before turning it
-    // off is not sent (as 보고 있는 탭도 대기).
+    // off is not sent (as 보고 있는 탭도 닫기).
     const modeSent = localIdleSuspendEnabled && localIdleSuspendMode !== shownIdleSuspendMode
       ? localIdleSuspendMode : undefined;
     try {
@@ -667,7 +667,7 @@
 {#if idleSuspendConfirmOpen}
   <ConfirmModal
     title="유휴 탭 자동 종료 켜기"
-    message={`Claude·Codex 탭은 ${localIdleSuspendVisible ? '보고 있어도' : '화면에 안 보이면'} 작업을 마치고 정한 시간이 지나면 ${localIdleSuspendMode === 'confirm' ? '대기 전환을 제안하고(대기 적용을 눌러야 바뀌며, 키를 누르면 같은 대화로 이어서 시작)' : '대기로 바꾸고(키를 누르면 같은 대화로 이어서 시작)'}, 그 밖의 탭은 화면에 안 보이는 채 정한 시간 동안 출력이 없으면 자동으로 종료합니다. CLI가 띄운 프로그램(셸·서버)이나 Claude의 백그라운드 에이전트, Antigravity의 실행 중인 작업이 남아 있는 탭은 종료하지 않습니다. 그래도 이 앱이 알아보지 못하는 작업은 출력 없이 도는 중이면 함께 끝날 수 있습니다. 종료된 탭은 다시 열 수 있지만, 진행 중이던 작업은 중단됩니다. 계속하시겠어요?`}
+    message={`Claude·Codex 탭은 ${localIdleSuspendVisible ? '보고 있어도' : '화면에 안 보이면'} 작업을 마치고 정한 시간이 지나면 ${localIdleSuspendMode === 'confirm' ? '세션 닫기를 제안하고(세션 닫기를 눌러야 닫으며, 키를 누르면 같은 대화로 이어서 다시 엶)' : '세션을 닫고(키를 누르면 같은 대화로 이어서 다시 엶)'}, 그 밖의 탭은 화면에 안 보이는 채 정한 시간 동안 출력이 없으면 자동으로 종료합니다. CLI가 띄운 프로그램(셸·서버)이나 Claude의 백그라운드 에이전트, Antigravity의 실행 중인 작업이 남아 있는 탭은 종료하지 않습니다. 그래도 이 앱이 알아보지 못하는 작업은 출력 없이 도는 중이면 함께 끝날 수 있습니다. 종료된 탭은 다시 열 수 있지만, 진행 중이던 작업은 중단됩니다. 계속하시겠어요?`}
     confirmLabel="켜기"
     cancelLabel="취소"
     onConfirm={async () => { idleSuspendConfirmOpen = false; await performSave(); }}

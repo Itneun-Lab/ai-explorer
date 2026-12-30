@@ -2,7 +2,9 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { RulesPaths, RulesTool } from './agentRules.js';
-import { SkillBundleError, type CatalogEntry, type GroupInfo, type SkillBundle, type SkillTool } from './skillsTypes.js';
+import {
+  SKILL_TOOLS, SkillBundleError, type CatalogEntry, type GroupFile, type GroupInfo, type SkillBundle, type SkillTool,
+} from './skillsTypes.js';
 
 /** Bundle loading and the folders each CLI keeps the group in (see skills.ts). */
 
@@ -27,6 +29,12 @@ export function loadBundle(bundleDir: string): SkillBundle {
   const group: GroupInfo = {
     name: g['name'], version: g['version'] as string, title: g['title'] as string, description: g['description'] as string,
   };
+  const files = g['files'] ?? [];
+  if (!Array.isArray(files) || !files.every((f: { cli?: unknown; from?: unknown; to?: unknown }) =>
+    (SKILL_TOOLS as readonly unknown[]).includes(f?.cli) && isRelPath(f?.from) && isRelPath(f?.to))) {
+    throw new SkillBundleError('group: files 형식이 잘못되었습니다');
+  }
+  const groupFiles = (files as GroupFile[]).map(({ cli, from, to }) => ({ cli, from, to }));
   const list = (raw as { skills?: unknown }).skills;
   if (!Array.isArray(list) || list.length === 0) throw new SkillBundleError('catalog.json에 skills 목록이 없습니다');
   const seen = new Set<string>();
@@ -59,7 +67,7 @@ export function loadBundle(bundleDir: string): SkillBundle {
     if (include) out.include = include as { from: string; to: string }[];
     return out;
   });
-  return { group, skills };
+  return { group, skills, groupFiles };
 }
 
 /** The bundled skills: next to the packaged app (extraResources), else the

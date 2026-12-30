@@ -14,7 +14,7 @@ export function samePath(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
-/** The tab open on `cwd` with `tool`: running, or a closed / 대기 one that
+/** The tab open on `cwd` with `tool`: running, or a closed one that
  *  restores on a click. A row that ended (exited) is not a tab to go to. */
 export function findTwin(sessions: readonly SessionRow[], tool: Tool, cwd: string): SessionRow | undefined {
   return sessions.find((s) =>
@@ -53,7 +53,7 @@ export const twinName = (s: Pick<SessionRow, 'tabLabel' | 'tool'>): string => s.
 
 /**
  * Ctrl+Shift+T: the tab already open that a closed tab would start a second
- * process on (move there instead). Running, or closed / 대기 (restores on a click).
+ * process on (move there instead). Running, or closed (restores on a click).
  * - the entry has a conversation id: the tab on that very id — and a tab on the
  *   same CLI and folder with no id the app tracks (it may be on the same
  *   conversation, which the id cannot tell).

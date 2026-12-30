@@ -1,7 +1,9 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { ModelEntry, ModelList } from '../../shared/api.js';
-import { CLAUDE_MODEL_ALIASES, FIXED_EFFORTS, isModelTool, type ModelTool } from '../../shared/tabModel.js';
+import {
+  CLAUDE_MODEL_ALIASES, CLAUDE_MODEL_VERSIONS, claudeModelLabel, FIXED_EFFORTS, isModelTool, type ModelTool,
+} from '../../shared/tabModel.js';
 import { codexHomeDir } from '../session/conversations.js';
 import { detect } from '../util/toolAvailability.js';
 import { toolBeingUpdated } from '../util/toolUpdateLock.js';
@@ -58,9 +60,10 @@ export class ModelService {
   constructor(private readonly deps: ModelServiceDeps) {}
 
   get(tool: ModelTool, opts: { refresh?: boolean } = {}): Promise<ModelList> {
-    // claude has no list to read: its aliases are always there.
+    // claude has no list to read: its aliases and versions are always there.
     if (tool === 'claude') {
-      return Promise.resolve(list('claude', CLAUDE_MODEL_ALIASES.map((id) => ({ id, label: id })), FIXED_EFFORTS.claude));
+      const models = [...CLAUDE_MODEL_ALIASES, ...CLAUDE_MODEL_VERSIONS].map((id) => ({ id, label: claudeModelLabel(id) }));
+      return Promise.resolve(list('claude', models, FIXED_EFFORTS.claude));
     }
     // From here to inflight.set nothing awaits: an update that begins later
     // finds this run in `inflight` (modelsSettled) and waits for it.

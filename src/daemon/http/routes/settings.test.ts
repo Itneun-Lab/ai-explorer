@@ -454,7 +454,7 @@ describe('settings routes — the one-time CLI update notice', () => {
   });
 });
 
-describe('settings routes — the one-time 대기 notice', () => {
+describe('settings routes — the one-time 유휴 탭 자동 종료 notice', () => {
   const saved = (configPath: string): Record<string, unknown> => JSON.parse(readFileSync(configPath, 'utf8'));
 
   it('GET carries standbyNoticeSeen, unset for a config from before it', async () => {
@@ -495,7 +495,7 @@ describe('settings routes — the one-time 대기 notice', () => {
     } finally { await close(); }
   });
 
-  it('the notice that visible tabs go to 대기 too: GET, PUT, and turning it on yourself', async () => {
+  it('the notice that visible tabs are closed too: GET, PUT, and turning it on yourself', async () => {
     const a = setup(undefined, { idleSuspendEnabled: true, standbyNoticeSeen: true });
     try {
       const get = await a.server.inject({ method: 'GET', url: '/api/settings', headers: a.auth });
@@ -513,7 +513,7 @@ describe('settings routes — the one-time 대기 notice', () => {
     } finally { await b.close(); }
   });
 
-  it('보고 있는 탭도 대기: GET carries it, unset for a config from before it', async () => {
+  it('보고 있는 탭도 닫기: GET carries it, unset for a config from before it', async () => {
     const { server, configPath, auth, close } = setup(undefined, { idleSuspendEnabled: true, standbyNoticeSeen: true });
     try {
       const get = await server.inject({ method: 'GET', url: '/api/settings', headers: auth });

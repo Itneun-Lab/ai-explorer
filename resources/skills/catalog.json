@@ -1,9 +1,14 @@
 {
   "group": {
     "name": "ai-explorer",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "title": "AI Explorer 스킬 묶음 (ai-explorer)",
-    "description": "AI Explorer가 함께 배포하는 스킬 묶음입니다. CLI에서는 ai-explorer:cross-check처럼 묶음 이름이 붙어 보입니다."
+    "description": "AI Explorer가 함께 배포하는 스킬 묶음입니다. CLI에서는 ai-explorer:cross-check처럼 묶음 이름이 붙어 보입니다. Claude와 Antigravity에는 새 대화를 시작할 때 인계 메모(docs/handoff.md)를 먼저 읽게 하는 시작 훅도 함께 들어갑니다.",
+    "files": [
+      { "cli": "claude", "from": "hooks/claude.json", "to": "hooks/hooks.json" },
+      { "cli": "agy", "from": "hooks/agy.json", "to": "hooks.json" },
+      { "cli": "agy", "from": "hooks/agy-handoff-start.json", "to": "hooks/handoff-start.json" }
+    ]
   },
   "skills": [
     {
@@ -32,7 +37,7 @@
     {
       "name": "handoff",
       "title": "작업 인계 메모 (handoff)",
-      "description": "작업 하나가 끝나면 docs/handoff.md에 현재 상태·남은 일·주의점·먼저 읽을 파일을 10줄 이내로 한 번 적고, 대화 비우기(/clear)나 새 탭을 제안합니다. 새 대화는 이 메모부터 읽어 다시 탐색하지 않으므로 토큰이 줄어듭니다."
+      "description": "작업 한 단계가 끝날 때마다 docs/handoff.md에 전달할 내용과 할 일(체크리스트)을 한두 줄씩 쌓아, 언제 대화를 비워도(/clear) 이어서 할 수 있게 합니다. 새 대화는 이 메모부터 읽고, 첫 기록을 남길 때 읽은 전달 내용과 끝난 일을 지웁니다. 안 끝난 일은 남습니다."
     }
   ]
 }

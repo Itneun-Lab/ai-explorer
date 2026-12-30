@@ -76,14 +76,14 @@ describe('listTabs workAt', () => {
   it('counts an idle tab after a short run', () => {
     expect(workAt(row('a'), { work: { a: 'idle' }, workTime: { a: { since: 99, runMs: 800 } } })).toBe(99);
   });
-  it('keeps the last known time for standby tabs', () => {
-    const standby = row('a', { status: 'orphaned', standbyAt: 5 });
-    expect(workAt(standby, { work: { a: 'done' }, workTime: { a: { since: 77 } } })).toBe(77);
-    expect(workAt(standby, { work: { a: null } })).toBeNull();
+  it('keeps the last known time for closed tabs', () => {
+    const closed = row('a', { status: 'orphaned', standbyAt: 5 });
+    expect(workAt(closed, { work: { a: 'done' }, workTime: { a: { since: 77 } } })).toBe(77);
+    expect(workAt(closed, { work: { a: null } })).toBeNull();
   });
   it('falls back to the remembered time once the tracker forgot the tab', () => {
-    const standby = row('a', { status: 'orphaned', standbyAt: 5 });
-    const d = { ...deps({ rows: [standby], work: { a: null } }), lastWorkAt: (id: string) => (id === 'a' ? 4321 : null) };
+    const closed = row('a', { status: 'orphaned', standbyAt: 5 });
+    const d = { ...deps({ rows: [closed], work: { a: null } }), lastWorkAt: (id: string) => (id === 'a' ? 4321 : null) };
     expect(listTabs(d)[0]!.workAt).toBe(4321);
   });
 });
@@ -101,7 +101,7 @@ describe('listTabs state mapping', () => {
     expect(stateOf(row('a'), { work: { a: null } })).toBe('idle');
   });
   it('maps orphaned tabs', () => {
-    expect(stateOf(row('a', { status: 'orphaned', standbyAt: 5 }))).toBe('standby');
+    expect(stateOf(row('a', { status: 'orphaned', standbyAt: 5 }))).toBe('closed');
     expect(stateOf(row('a', { status: 'orphaned' }))).toBe('closed');
   });
 });
@@ -204,7 +204,7 @@ describe('keyBlock', () => {
   it('rule 1: lookup and state', () => {
     expect(keyBlock(deps(), 'zz')).toBe('탭을 찾을 수 없습니다');
     expect(keyBlock(deps({ rows: [row('s', { tool: 'shell' })] }), 's')).toBe('지시는 Claude·Codex 탭만 됩니다');
-    const closed = '대기 중이거나 닫힌 탭은 원격에서 지시할 수 없습니다';
+    const closed = '닫힌 탭은 원격에서 지시할 수 없습니다';
     expect(keyBlock(deps({ rows: [row('a', { status: 'orphaned', standbyAt: 1 })] }), 'a')).toBe(closed);
     expect(keyBlock(deps({ rows: [row('a', { status: 'exited' })] }), 'a')).toBe(closed);
     expect(keyBlock(deps({ rows: R, cli: { a: 'gone' } }), 'a')).toBe(closed);

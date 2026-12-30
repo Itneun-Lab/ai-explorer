@@ -282,7 +282,7 @@ describe('GET /api/models/:tool in the daemon', () => {
     try {
       const ok = await server.inject({ method: 'GET', url: '/api/models/claude' });
       expect(ok.statusCode).toBe(200);
-      expect(ok.json().models).toHaveLength(4);
+      expect(ok.json().models).toContainEqual({ id: 'opus', label: '최신 Opus' });
       expect((await server.inject({ method: 'GET', url: '/api/models/shell' })).statusCode).toBe(400);
     } finally { await server.close(); store.close(); }
   });

@@ -18,7 +18,7 @@
   import { paneCellDimensions } from '../terminal/measure';
   import { SlotResizer } from '../terminal/slotResizer';
   import { TOOL_COLORS, TOOL_LABELS } from '../constants';
-  import { isStandby, type SessionRow } from '../api/types';
+  import { isClosed, type SessionRow } from '../api/types';
   import ClosedScreen from './ClosedScreen.svelte';
   import { standbyFocus } from '../stores/standbyFocus.svelte';
 
@@ -102,7 +102,7 @@
   /** 최대화/원래 크기로 (button or header double-click). The click took the
    *  keyboard to the button (or nowhere); give it back to this slot's tab so
    *  typing goes on without another click. The mousedown already made this
-   *  the focused slot, which is the one a 대기 screen hands focus to. */
+   *  the focused slot, which is the one a closed tab's screen hands focus to. */
   function toggleMaximize(): void {
     groupsStore.toggleMaximize(slot);
     keyboardToSlot();
@@ -115,7 +115,7 @@
     if (a && el?.contains(a) && !a.matches('input, textarea')) a.blur();
     if (!session) return;
     if (running) getInstance(session.id)?.focus();
-    else if (isStandby(session)) standbyFocus.request();
+    else if (isClosed(session)) standbyFocus.request();
   }
 
   function openTabMenu(e: MouseEvent): void {
@@ -137,7 +137,7 @@
     launcher?.openMenuBelow((e.currentTarget as HTMLElement).getBoundingClientRect());
   }
 
-  // ─── 닫힌 세션·대기: the last screen behind "다시 열기" (ClosedScreen) ──
+  // ─── 닫힌 세션: the last screen behind "다시 열기" (ClosedScreen) ───────
   // Only the screen being shown reads its picture (hidden screens stay mounted).
   const closedShown = $derived(current && session?.status === 'orphaned' && !groupsStore.parked.has(session.id));
 
@@ -183,8 +183,7 @@
       {#if modelBadge(session)}{@const badge = modelBadge(session)}<span class="model-badge" title={`모델: ${badge}`}>{badge}</span>{/if}
       <span class="tool">{TOOL_LABELS[session.tool]}</span>
       <span class="cwd" title={session.cwd}>{session.cwd}</span>
-      {#if isStandby(session)}<span class="state standby" title="대기 중 · 키를 누르면 같은 대화로 이어서 시작">대기</span>
-      {:else if session.status === 'orphaned'}<span class="state">세션 닫힘</span>{/if}
+      {#if isClosed(session)}<span class="state">세션 닫힘</span>{/if}
       <span class="spacer"></span>
       <button class="icon note" class:has={!!session.tabNote} title={noteButtonTitle(session.tabNote)}
         aria-label={session.tabNote ? '메모 보기' : '메모 쓰기'}
@@ -258,7 +257,6 @@
     text-overflow: ellipsis; min-width: 0; direction: rtl; text-align: left;
   }
   .state { color: #d7a64a; flex-shrink: 0; }
-  .state.standby { color: #8fb3e8; }
   .spacer { flex: 1; }
   .icon {
     background: none; border: 0; color: #999; cursor: pointer; width: 22px; height: 20px; border-radius: 3px;

@@ -110,7 +110,7 @@ describe('handleLaunchArgs (세로탭 그룹)', () => {
 });
 
 describe('autoRestoreOrphans', () => {
-  it('restores the tab a pane showed and leaves a 대기 one at rest', async () => {
+  it('restores the tab a pane showed and leaves one closed on purpose closed', async () => {
     sessionsStore.sessions = [
       row('shown', { status: 'orphaned', paneId: 'pane-top-left' }),
       row('idle', { status: 'orphaned', paneId: 'pane-top-right', standbyAt: 5 }),

@@ -25,7 +25,7 @@
    * after. Always mounted: the questions outlive the menu, which closes
    * itself the moment an item is chosen. The tab's ×, the tab list's × and
    * the ↻ button open the same questions through requestClose/requestRestart.
-   * 모델 바꾸기… is done here too (the 모델 고르기 창, the question for a
+   * 이 CLI 기본모델 변경… is done here too (the 모델 고르기 창, the question for a
    * running tab, the restart on the new choice): both screens do it alike.
    */
   let { variant, menu, onMenuClose, onMenuEscape, dims, restarted, restartStopped, inGroup, onOther }: {
@@ -64,7 +64,7 @@
   let confirmCloseSid = $state<string | null>(null);
   let confirmSuspendSid = $state<string | null>(null);
   let confirmRestartSid = $state<string | null>(null);
-  /** 모델 바꾸기: the tab whose 모델 고르기 창 is open, and — for a running
+  /** 이 CLI 기본모델 변경: the tab whose 모델 고르기 창 is open, and — for a running
    *  tab — the choice waiting for the answer to the restart question. */
   let pickModelSid = $state<string | null>(null);
   let confirmModel = $state<{ sid: string; tm: TabModel } | null>(null);
@@ -214,7 +214,7 @@
 
 {#if confirmModel && confirmModelTab}
   <ConfirmModal
-    title="모델 바꾸기"
+    title="이 CLI 기본모델 변경"
     message={changeModelMessage(confirmModelTab, confirmModel.tm)}
     confirmLabel="다시 시작"
     cancelLabel="취소"

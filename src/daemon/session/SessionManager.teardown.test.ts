@@ -1,5 +1,5 @@
 /** What is left of a tab once it has ended, on every way a tab can end: kill,
- *  suspend, standby, the PTY exiting by itself, a failed start, and the app
+ *  suspend, the PTY exiting by itself, a failed start, and the app
  *  quitting. Each starts from a tab with every kind of state filled in, so a
  *  forgotten piece shows as a leftover (the checks read only the public side
  *  of SessionManager). What the paths do differently — the events they send,
@@ -184,8 +184,8 @@ describe('a loaded tab (the starting point of every case below)', () => {
 type End = (h: H, tab: { id: string; t: Spawned }) => void;
 const ENDS: Array<{ name: string; end: End; row: Record<string, unknown>; exitCode: number | null; announces: number }> = [
   { name: 'kill', end: (h, { id }) => h.sm.kill(id), row: { status: 'exited', exitCode: 0 }, exitCode: 0, announces: 1 },
-  { name: 'suspend', end: (h, { id }) => h.sm.suspend(id), row: { status: 'orphaned', standbyAt: null }, exitCode: 0, announces: 1 },
-  { name: 'standby', end: (h, { id }) => h.sm.standby(id), row: { status: 'orphaned', standbyAt: expect.any(Number) }, exitCode: 0, announces: 1 },
+  { name: 'suspend', end: (h, { id }) => h.sm.suspend(id), row: { status: 'orphaned', standbyAt: expect.any(Number) }, exitCode: 0, announces: 1 },
+  { name: 'suspend for a restart', end: (h, { id }) => h.sm.suspend(id, 'restart'), row: { status: 'orphaned', standbyAt: null }, exitCode: 0, announces: 1 },
   { name: 'the PTY exiting by itself', end: (_h, { t }) => t.exit(7), row: { status: 'exited', exitCode: 7 }, exitCode: 7, announces: 1 },
 ];
 
@@ -324,7 +324,7 @@ describe('a tab ended while the database cannot take it', () => {
   it('suspend: the throw reaches the caller after the tab was forgotten, with no announcement', async () => {
     const h = harness();
     const { id } = await loadedClaude(h);
-    vi.spyOn(h.store, 'orphanOne').mockImplementation(() => { throw new Error('database is locked'); });
+    vi.spyOn(h.store, 'standbyOne').mockImplementation(() => { throw new Error('database is locked'); });
     const mutated = h.mutations.n;
     expect(() => h.sm.suspend(id)).toThrow('database is locked');
     expect(probe(h, id)).toEqual(GONE);

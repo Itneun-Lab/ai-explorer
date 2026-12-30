@@ -82,7 +82,6 @@ export function targetText(t: ScheduleView['target']): { text: string; tone: Sch
   switch (t.state) {
     case 'running': return { text: name, tone: 'ok' };
     case 'cli-off': return { text: `${name} · CLI 꺼짐 · 실행 때 다시 시작`, tone: 'quiet' };
-    case 'standby': return { text: `${name} · 대기 · 실행 때 다시 엶`, tone: 'quiet' };
     case 'closed': return { text: `${name} · 닫힘 · 실행 때 다시 엶`, tone: 'quiet' };
     default: return { text: `${name} · 대상 없음`, tone: 'danger' };
   }

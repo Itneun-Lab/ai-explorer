@@ -3,7 +3,7 @@ import { IdleSuspendMonitor, type StandbyOffer } from './IdleSuspendMonitor.js';
 import type { PaneRow, SessionRow } from '../types/session.js';
 import type { WorkInfo } from './workState.js';
 
-/** 대기 전환 방식 확인 후 (confirmFirst). The 자동 path is covered, unchanged,
+/** 세션 닫는 방식 확인 후 (confirmFirst). The 자동 path is covered, unchanged,
  *  by IdleSuspendMonitor.test.ts. */
 
 const MIN = 60_000;
@@ -35,8 +35,7 @@ function world() {
     background: new Set<string>(),
     extra: new Map<string, string[] | null>(),
   };
-  const standby = vi.fn((id: string) => { w.running = w.running.filter((r) => r.id !== id); });
-  const suspend = vi.fn();
+  const suspend = vi.fn((id: string, _reason?: string) => { w.running = w.running.filter((r) => r.id !== id); });
   const monitor = new IdleSuspendMonitor({
     store: {
       listSessions: (status: string) => (status === 'running' ? w.running : []),
@@ -44,7 +43,6 @@ function world() {
     } as never,
     sm: {
       suspend,
-      standby,
       workInfo: (id: string) => w.work.get(id) ?? null,
       everWorked: () => true,
       extraProcesses: (id: string) => (w.extra.has(id) ? w.extra.get(id)! : []),
@@ -66,14 +64,14 @@ function world() {
   });
   const seen: StandbyOffer[][] = [];
   monitor.onOffers((o) => seen.push(o));
-  return { w, monitor, standby, suspend, seen };
+  return { w, monitor, suspend, seen };
 }
 
 describe('IdleSuspendMonitor 확인 후', () => {
-  it('offers a tab the 대기 rule picks instead of putting it to rest', () => {
-    const { monitor, standby, seen } = world();
+  it('offers a tab the rest rule picks instead of closing it', () => {
+    const { monitor, suspend, seen } = world();
     monitor.tick();
-    expect(standby).not.toHaveBeenCalled();
+    expect(suspend).not.toHaveBeenCalled();
     expect(monitor.offers()).toEqual([{ id: 'a', since: 5 * MIN }]);
     expect(seen).toHaveLength(1);
   });
@@ -87,7 +85,7 @@ describe('IdleSuspendMonitor 확인 후', () => {
     expect(seen).toHaveLength(1);
   });
 
-  it('offers nothing the 대기 rule would not pick', () => {
+  it('offers nothing the rest rule would not pick', () => {
     const { w, monitor } = world();
     w.work.set('a', { state: 'done', since: 15 * MIN }); // ended 5 minutes ago
     monitor.tick();
@@ -98,11 +96,11 @@ describe('IdleSuspendMonitor 확인 후', () => {
     const { w, monitor, suspend } = world();
     w.running.push(row({ id: 'g', tool: 'opencode', command: 'opencode', cliSessionId: null }));
     monitor.tick();
-    expect(suspend).toHaveBeenCalledWith('g');
+    expect(suspend).toHaveBeenCalledWith('g', 'idle');
     expect(monitor.offers().map((o) => o.id)).toEqual(['a']);
   });
 
-  it('a tab on screen is not offered unless 보고 있는 탭도 대기 is on', () => {
+  it('a tab on screen is not offered unless 보고 있는 탭도 닫기 is on', () => {
     const { w, monitor } = world();
     w.visible.add('a');
     monitor.tick();
@@ -137,36 +135,36 @@ describe('IdleSuspendMonitor 확인 후', () => {
   });
 
   it('withdraws every offer when idle suspend is turned off or set back to 자동', () => {
-    const { w, monitor, standby } = world();
+    const { w, monitor, suspend } = world();
     monitor.tick();
     w.enabled = false;
     monitor.tick();
     expect(monitor.offers()).toEqual([]);
-    expect(standby).not.toHaveBeenCalled();
+    expect(suspend).not.toHaveBeenCalled();
 
     w.enabled = true;
     monitor.tick();
     w.confirm = false;
     monitor.tick();
     expect(monitor.offers()).toEqual([]);
-    expect(standby).toHaveBeenCalledWith('a'); // 자동 again: as before
+    expect(suspend).toHaveBeenCalledWith('a', 'idle'); // 자동 again: as before
   });
 
-  describe('accept (대기 적용)', () => {
+  describe('accept (세션 닫기)', () => {
     it('puts the tab to rest and drops its offer', () => {
-      const { monitor, standby } = world();
+      const { monitor, suspend } = world();
       monitor.tick();
       expect(monitor.accept('a')).toEqual({ ok: true });
-      expect(standby).toHaveBeenCalledWith('a');
+      expect(suspend).toHaveBeenCalledWith('a', 'idle');
       expect(monitor.offers()).toEqual([]);
     });
 
     it('works on screen too, the user having asked', () => {
-      const { w, monitor, standby } = world();
+      const { w, monitor, suspend } = world();
       monitor.tick();
       w.visible.add('a'); // 보기
       expect(monitor.accept('a')).toEqual({ ok: true });
-      expect(standby).toHaveBeenCalledWith('a');
+      expect(suspend).toHaveBeenCalledWith('a', 'idle');
     });
 
     it('checks again and says why it left the tab alone', () => {
@@ -180,11 +178,11 @@ describe('IdleSuspendMonitor 확인 후', () => {
         ['closed', (w) => { w.running = []; }],
       ];
       for (const [reason, change] of cases) {
-        const { w, monitor, standby } = world();
+        const { w, monitor, suspend } = world();
         monitor.tick();
         change(w);
         expect(monitor.accept('a')).toEqual({ ok: false, reason });
-        expect(standby).not.toHaveBeenCalled();
+        expect(suspend).not.toHaveBeenCalled();
         expect(monitor.offers()).toEqual([]);
       }
     });
@@ -199,7 +197,7 @@ describe('IdleSuspendMonitor 확인 후', () => {
     it('acts only on a tab still offered, the same offer, with 확인 후 still on', () => {
       const none = world();
       expect(none.monitor.accept('a')).toEqual({ ok: false, reason: 'withdrawn' }); // never offered
-      expect(none.standby).not.toHaveBeenCalled();
+      expect(none.suspend).not.toHaveBeenCalled();
 
       const stale = world();
       stale.monitor.tick();
@@ -213,7 +211,7 @@ describe('IdleSuspendMonitor 확인 후', () => {
       off.w.enabled = true;
       off.w.confirm = false; // back to 자동
       expect(off.monitor.accept('a')).toEqual({ ok: false, reason: 'withdrawn' });
-      expect(off.standby).not.toHaveBeenCalled();
+      expect(off.suspend).not.toHaveBeenCalled();
     });
   });
 

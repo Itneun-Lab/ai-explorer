@@ -25,7 +25,7 @@ describe('pickStartupTabs', () => {
     expect(ids(r)).toEqual({ restore: ['seen', 'other'], rest: [] });
   });
 
-  it('a 대기 tab that was shown comes back at rest', () => {
+  it('a tab closed on purpose that was shown comes back closed', () => {
     const r = pickStartupTabs([s('a', { standbyAt: 5 }), s('b')], new Map([['p1', 'a']]), none);
     expect(ids(r)).toEqual({ restore: [], rest: ['a'] });
   });
